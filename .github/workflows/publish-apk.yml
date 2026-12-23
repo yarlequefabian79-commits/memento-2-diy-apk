@@ -1,0 +1,85 @@
+name: Publish Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - apk-distribution/app-debug.apk
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate prebuilt APK and checksum
+        id: validate
+        run: |
+          set -euo pipefail
+          APK_PATH="apk-distribution/app-debug.apk"
+          SHA_PATH="apk-distribution/app-debug.apk.sha256"
+
+          if [ ! -f "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "Error: $APK_PATH is missing or empty."
+            exit 1
+          fi
+
+          if [ ! -f "$SHA_PATH" ]; then
+            echo "Error: $SHA_PATH is missing."
+            exit 1
+          fi
+
+          (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
+          unzip -tq "$APK_PATH"
+
+          APK_SIZE=$(wc -c < "$APK_PATH" | tr -d '[:space:]')
+          APK_SHA256=$(awk '{print $1}' "$SHA_PATH")
+          RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.validate.outputs.release_tag }}"
+          SHA256="${{ steps.validate.outputs.apk_sha256 }}"
+          SIZE="${{ steps.validate.outputs.apk_size }}"
+
+          gh release create "$TAG" \
+            "apk-distribution/app-debug.apk#app-debug.apk" \
+            --latest \
+            --title "Memento Debug APK ($TAG)" \
+            --notes "Prebuilt Android debug APK compiled in Google AI Studio.
+          - File: \`app-debug.apk\`
+          - Size: ${SIZE} bytes
+          - SHA-256: \`${SHA256}\`"
+
+      - name: Write job summary
+        run: |
+          TAG="${{ steps.validate.outputs.release_tag }}"
+          SIZE="${{ steps.validate.outputs.apk_size }}"
+          SHA256="${{ steps.validate.outputs.apk_sha256 }}"
+          RELEASE_URL="${{ github.server_url }}/${{ github.repository }}/releases/tag/${TAG}"
+          DIRECT_URL="${{ github.server_url }}/${{ github.repository }}/releases/latest/download/app-debug.apk"
+
+          {
+            echo "### GitHub Release Published"
+            echo ""
+            echo "- **Release Tag:** \`${TAG}\`"
+            echo "- **APK Size:** ${SIZE} bytes"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Release Page:** ${RELEASE_URL}"
+            echo "- **Direct Download URL:** ${DIRECT_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

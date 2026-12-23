@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name">Memento</string>
+
+    <!-- Top Bar & Navigation -->
+    <string name="top_bar_title">M E M E N T O</string>
+    <string name="top_bar_subtitle">Panel de misiones</string>
+    <string name="nav_clock">Reloj</string>
+    <string name="nav_checklist">Check list</string>
+    <string name="nav_calendar">Calendario</string>
+    <string name="nav_assistant">Asistente</string>
+    <string name="assistant_title">A S I S T E N T E</string>
+    <string name="assistant_subtitle">Tu plan de hoy</string>
+
+    <!-- Checklist -->
+    <string name="checklist_title">Check list</string>
+    <string name="checklist_input_hint">Agregar tarea por realizar…</string>
+    <string name="checklist_pending_section">Por realizar</string>
+    <string name="checklist_overdue_section">Vencidas</string>
+    <string name="checklist_completed_section">Lo lograste</string>
+    <string name="checklist_clear_completed">Vaciar</string>
+    <string name="action_settings">Configuración</string>
+
+    <!-- Common Actions -->
+    <string name="action_new_event">Nuevo</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_today">Hoy</string>
+    <string name="action_snooze_10">Posponer 10 min</string>
+    <string name="action_dismiss_alarm">Detener alarma</string>
+    <string name="action_complete">Completar</string>
+
+    <!-- Permissions -->
+    <string name="perm_notifications_title">Activa las notificaciones</string>
+    <string name="perm_notifications_desc">Necesario para avisarte cuando llegue la hora de tus recordatorios y alarmas.</string>
+    <string name="perm_notifications_cta">Permitir</string>
+    <string name="perm_exact_alarm_title">Alarmas puntuales</string>
+    <string name="perm_exact_alarm_desc">Permite alarmas exactas en ajustes del sistema para mayor precisión.</string>
+    <string name="perm_exact_alarm_cta">Configurar</string>
+
+    <!-- Channels -->
+    <string name="channel_reminders_name">Recordatorios de Agenda</string>
+    <string name="channel_reminders_desc">Notificaciones programadas para tus fechas y tareas.</string>
+    <string name="channel_alarms_name">Alarmas Prioritarias</string>
+    <string name="channel_alarms_desc">Alarmas sonoras de alta prioridad para eventos importantes.</string>
+</resources>

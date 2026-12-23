@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Outer bold red accent frame providing the left stripe and red border cleanly inside RemoteViews -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#EF233C" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <!-- Inner matte black card shifted right to expose a 5dp red stripe -->
+    <item
+        android:left="5dp"
+        android:top="1.5dp"
+        android:right="1.5dp"
+        android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#0D0D10" />
+            <corners
+                android:topRightRadius="12.5dp"
+                android:bottomRightRadius="12.5dp"
+                android:topLeftRadius="2dp"
+                android:bottomLeftRadius="2dp" />
+        </shape>
+    </item>
+</layer-list>
