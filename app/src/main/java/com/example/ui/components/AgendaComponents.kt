@@ -69,12 +69,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -167,9 +164,10 @@ fun AgendaItemCard(
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
         tonalElevation = if (item.isCompleted) 0.dp else 1.dp,
+        shadowElevation = if (colors.isDark || item.isCompleted) 0.dp else 2.dp,
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant
+            color = colors.cardBorder
         )
     ) {
         Row(
@@ -406,8 +404,19 @@ fun EventEditorBottomSheet(
             OutlinedTextField(
                 value = state.title,
                 onValueChange = { value -> onUpdate { it.copy(title = value) } },
-                label = { Text("¿Qué quieres recordar?") },
-                placeholder = { Text("Ej. Cita médica, pagar renta, reunión") },
+                label = {
+                    Text(
+                        if (state.alertMode == AlertMode.ALARM) "NOMBRE DE LA ALARMA"
+                        else "¿Qué quieres recordar?"
+                    )
+                },
+                placeholder = {
+                    Text(
+                        if (state.alertMode == AlertMode.ALARM) "Entrenar, estudiar, salir..."
+                        else "Ej. Cita médica, pagar renta, reunión"
+                    )
+                },
+                shape = RoundedCornerShape(16.dp),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -610,33 +619,127 @@ fun EventEditorBottomSheet(
                 }
             }
 
-            // Repeat Rule
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Repeat,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "Repetición",
-                        style = MaterialTheme.typography.labelLarge
+            // Repeat Rule Card with 7 circular day chips (D L M X J V S)
+            run {
+                val colors = MementoColors
+                val dayLabels = remember { listOf("D", "L", "M", "X", "J", "V", "S") }
+                var selectedDays by remember(state.repeatRule) {
+                    mutableStateOf(
+                        when (state.repeatRule) {
+                            RepeatRule.DAILY -> setOf(0, 1, 2, 3, 4, 5, 6)
+                            RepeatRule.WEEKLY -> setOf(1, 2, 3, 4, 5)
+                            RepeatRule.NONE, RepeatRule.MONTHLY -> emptySet()
+                        }
                     )
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                val repeatSummary = when {
+                    selectedDays.size == 7 -> "Todos los días"
+                    selectedDays.isEmpty() -> state.repeatRule.label
+                    selectedDays == setOf(1, 2, 3, 4, 5) -> "Lun a Vie"
+                    selectedDays == setOf(0, 6) -> "Fines de semana"
+                    else -> selectedDays.sorted().joinToString(" · ") { dayLabels[it] }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.cardSoft,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    RepeatRule.entries.forEach { rule ->
-                        FilterChip(
-                            selected = state.repeatRule == rule,
-                            onClick = { onUpdate { it.copy(repeatRule = rule) } },
-                            label = { Text(rule.label) }
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Repeat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.muted
+                                )
+                                Text(
+                                    text = "Repetir",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.inkPrimary
+                                )
+                            }
+                            Text(
+                                text = repeatSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            dayLabels.forEachIndexed { idx, letter ->
+                                val active = idx in selectedDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            val next = if (active) selectedDays - idx else selectedDays + idx
+                                            selectedDays = next
+                                            val mapped = when {
+                                                next.size == 7 -> RepeatRule.DAILY
+                                                next.isNotEmpty() -> RepeatRule.WEEKLY
+                                                else -> RepeatRule.NONE
+                                            }
+                                            onUpdate { it.copy(repeatRule = mapped) }
+                                        }
+                                        .testTag("repeat_day_chip_$idx"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (active) BubbleRed else colors.cardGlass,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (active) BubbleRed else colors.cardBorder
+                                        ),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = letter,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = if (active) Color.White else colors.muted
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            RepeatRule.entries.forEach { rule ->
+                                FilterChip(
+                                    selected = state.repeatRule == rule,
+                                    onClick = { onUpdate { it.copy(repeatRule = rule) } },
+                                    label = { Text(rule.label) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -677,7 +780,9 @@ fun EventEditorBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("event_editor_cancel_btn")
                 ) {
                     Text(stringResource(R.string.action_cancel))
                 }
@@ -768,45 +873,23 @@ fun EventEditorBottomSheet(
 
     if (showTimePicker) {
         val colors = MementoColors
-        val timePickerState = rememberTimePickerState(
-            initialHour = state.time.hour,
-            initialMinute = state.time.minute,
-            is24Hour = false
-        )
+        var tempTime by remember(state.time) { mutableStateOf(state.time) }
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             containerColor = colors.datePickerSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Selecciona la hora", color = colors.inkPrimary) },
             text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(
-                        state = timePickerState,
-                        colors = TimePickerDefaults.colors(
-                            clockDialColor = colors.timePickerDialBg,
-                            selectorColor = BubbleRed,
-                            clockDialSelectedContentColor = Color.White,
-                            clockDialUnselectedContentColor = colors.inkPrimary,
-                            timeSelectorSelectedContainerColor = BubbleRed.copy(alpha = 0.25f),
-                            timeSelectorSelectedContentColor = if (colors.isDark) Color.White else BubbleRed,
-                            timeSelectorUnselectedContainerColor = colors.timePickerDialBg,
-                            timeSelectorUnselectedContentColor = colors.datePickerSecondaryText,
-                            periodSelectorSelectedContainerColor = BubbleRed,
-                            periodSelectorSelectedContentColor = Color.White,
-                            periodSelectorUnselectedContainerColor = colors.timePickerDialBg,
-                            periodSelectorUnselectedContentColor = colors.inkPrimary
-                        )
-                    )
-                }
+                WheelTimePicker(
+                    initialTime = state.time,
+                    onTimeChanged = { tempTime = it }
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onUpdate {
-                            it.copy(time = AgendaTime(timePickerState.hour, timePickerState.minute))
+                            it.copy(time = tempTime)
                         }
                         showTimePicker = false
                     },

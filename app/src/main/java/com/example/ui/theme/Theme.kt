@@ -66,7 +66,11 @@ data class MementoPalette(
     val dialMinuteHand: Color,
     val onAmberButton: Color,
     val notificationCardBg: Color,
-    val notificationCardBorder: Color
+    val notificationCardBorder: Color,
+    val cardBorder: Color,
+    val waveStart: Color,
+    val waveMid: Color,
+    val waveEnd: Color
 )
 
 private val DarkMementoPalette = MementoPalette(
@@ -108,7 +112,11 @@ private val DarkMementoPalette = MementoPalette(
     dialMinuteHand = Color(0xFFD4D4DC),
     onAmberButton = BackgroundBlack,
     notificationCardBg = Color(0xFF222129),
-    notificationCardBorder = Color(0x33FFFFFF)
+    notificationCardBorder = Color(0x33FFFFFF),
+    cardBorder = Color(0x2EFFFFFF),
+    waveStart = DarkWaveStart,
+    waveMid = DarkWaveMid,
+    waveEnd = DarkWaveEnd
 )
 
 private val LightMementoPalette = MementoPalette(
@@ -150,7 +158,11 @@ private val LightMementoPalette = MementoPalette(
     dialMinuteHand = Color(0xFF27272A),
     onAmberButton = Color.White,
     notificationCardBg = Color(0xFFFFFFFF),
-    notificationCardBorder = Color(0x1F141418)
+    notificationCardBorder = LightCardBorder,
+    cardBorder = LightCardBorder,
+    waveStart = LightWaveStart,
+    waveMid = LightWaveMid,
+    waveEnd = LightWaveEnd
 )
 
 val LocalMementoPalette = staticCompositionLocalOf<MementoPalette> {
@@ -249,6 +261,10 @@ private fun animateMementoPalette(
     val redPrimary by animateColorAsState(target.redPrimary, spec, label = "palette_red")
     val redTint by animateColorAsState(target.redTint, spec, label = "palette_red_tint")
     val redBorder by animateColorAsState(target.redBorder, spec, label = "palette_red_border")
+    val cardBorder by animateColorAsState(target.cardBorder, spec, label = "palette_card_border")
+    val waveStart by animateColorAsState(target.waveStart, spec, label = "palette_wave_start")
+    val waveMid by animateColorAsState(target.waveMid, spec, label = "palette_wave_mid")
+    val waveEnd by animateColorAsState(target.waveEnd, spec, label = "palette_wave_end")
 
     return target.copy(
         background = bg,
@@ -263,7 +279,11 @@ private fun animateMementoPalette(
         grayTint = grayTint,
         redPrimary = redPrimary,
         redTint = redTint,
-        redBorder = redBorder
+        redBorder = redBorder,
+        cardBorder = cardBorder,
+        waveStart = waveStart,
+        waveMid = waveMid,
+        waveEnd = waveEnd
     )
 }
 

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,19 +33,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.outlined.AlarmOn
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +60,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,10 +71,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.ChecklistMode
 import com.example.data.model.ChecklistTaskEntity
 import com.example.ui.state.AgendaUiState
+import com.example.ui.theme.BubbleRed
 import com.example.ui.theme.MementoColors
 import com.example.ui.theme.ModeCreativeBlue
 import com.example.ui.theme.ModeHardcoreRed
@@ -83,6 +93,7 @@ fun CalendarScreen(
     onAddTaskForSelectedDate: () -> Unit,
     onEditChecklistTask: (ChecklistTaskEntity) -> Unit,
     onToggleChecklistTask: (ChecklistTaskEntity) -> Unit,
+    onDeleteChecklistTask: (ChecklistTaskEntity) -> Unit = {},
     onRequestNotificationPermission: () -> Unit,
     onRegisterCalendarTarget: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
@@ -93,7 +104,7 @@ fun CalendarScreen(
         DateTimeUtils.buildMonthGrid(uiState.displayedYear, uiState.displayedMonth)
     }
 
-    // Calendar displays ONLY pending Checklist tasks (alarms belong strictly to Clock/Reloj)
+    // Calendar displays pending Checklist tasks for dots/overview
     val pendingTasks = remember(uiState.checklistTasks, uiState.nowMillis) {
         uiState.checklistTasks
             .filter { task ->
@@ -108,12 +119,24 @@ fun CalendarScreen(
             .groupBy { AgendaDate.fromMillis(it.dueAtMillis!!) }
     }
 
-    val selectedDayPendingTasks = remember(pendingTasksByDate, uiState.selectedDate) {
-        pendingTasksByDate[uiState.selectedDate].orEmpty().sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
+    // Selected day shows pending first and completed moved to the bottom (strikethrough + crimson check)
+    val selectedDayTasks = remember(uiState.checklistTasks, uiState.selectedDate) {
+        uiState.checklistTasks
+            .filter { task ->
+                task.dueAtMillis != null && AgendaDate.fromMillis(task.dueAtMillis) == uiState.selectedDate
+            }
+            .sortedWith(
+                compareBy<ChecklistTaskEntity> { it.isCompleted }
+                    .thenBy { it.dueAtMillis ?: Long.MAX_VALUE }
+            )
     }
 
     val pendingTodayCount = remember(pendingTasksByDate, today) {
         pendingTasksByDate[today].orEmpty().size
+    }
+
+    val pendingCountByMode = remember(pendingTasks) {
+        pendingTasks.groupingBy { it.mode }.eachCount()
     }
 
     Box(
@@ -133,57 +156,54 @@ fun CalendarScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_pitagoras_logo),
-                                contentDescription = "Logo de Memento",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                            )
-                            Text(
-                                text = "MEMENTO",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val greetingText = if (uiState.userName.isNotBlank()) {
-                            "${DateTimeUtils.greetingForCurrentHour()}, ${uiState.userName}"
-                        } else {
-                            DateTimeUtils.greetingForCurrentHour()
-                        }
                         Text(
-                            text = greetingText,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onBackground
+                            text = "CALENDARIO",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 2.sp
+                            ),
+                            color = colors.muted
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = DateTimeUtils.greetingForCurrentHour(),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = colors.inkPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (pendingTodayCount == 0) {
                                 "Tu día está despejado por ahora"
                             } else {
-                                "$pendingTodayCount actividad(es) por realizar hoy"
+                                "$pendingTodayCount misiones para hoy"
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.muted
                         )
                     }
 
-                    FilledTonalButton(
-                        onClick = onJumpToToday,
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.amberTint,
+                        border = BorderStroke(1.dp, colors.amberBorder),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onJumpToToday)
                             .testTag("jump_today_button")
                     ) {
-                        Text(stringResource(R.string.action_today))
+                        Text(
+                            text = stringResource(R.string.action_today).uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.2.sp
+                            ),
+                            color = colors.amberText,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -205,9 +225,10 @@ fun CalendarScreen(
             // Monthly Calendar Card
             item(key = "calendar_card") {
                 Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.cardGlass,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                     modifier = Modifier.onGloballyPositioned { coords ->
                         onRegisterCalendarTarget(coords.boundsInRoot())
                     }
@@ -215,57 +236,63 @@ fun CalendarScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(18.dp)
                     ) {
                         // Month Navigation Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = DateTimeUtils.monthTitle(
-                                    uiState.displayedYear,
-                                    uiState.displayedMonth
-                                ),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { onShiftMonth(-1) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("prev_month_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = "Mes anterior"
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onShiftMonth(1) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("next_month_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Mes siguiente"
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Tu calendario",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.muted
+                                )
+                                Crossfade(
+                                    targetState = uiState.displayedYear to uiState.displayedMonth,
+                                    animationSpec = tween(durationMillis = 300),
+                                    label = "calendar_month_title"
+                                ) { (year, month) ->
+                                    Text(
+                                        text = DateTimeUtils.monthTitle(year, month),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.inkPrimary
                                     )
                                 }
                             }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CalendarNavButton(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Mes anterior",
+                                    onClick = { onShiftMonth(-1) },
+                                    testTag = "prev_month_btn"
+                                )
+                                CalendarNavButton(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Mes siguiente",
+                                    onClick = { onShiftMonth(1) },
+                                    testTag = "next_month_btn"
+                                )
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         // Weekday Header
                         Row(modifier = Modifier.fillMaxWidth()) {
                             DateTimeUtils.weekHeaderLabels.forEach { dayLabel ->
                                 Text(
                                     text = dayLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.muted,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -307,20 +334,32 @@ fun CalendarScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         // Color Legend: Today (White), Creativo (Blue), Supervivencia (Green), Hardcore (Red)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CalendarLegendDot(color = colors.todayRing, label = "Hoy")
-                            CalendarLegendDot(color = ModeCreativeBlue, label = "Creativo")
-                            CalendarLegendDot(color = ModeSurvivalGreen, label = "Supervivencia")
-                            CalendarLegendDot(color = ModeHardcoreRed, label = "Hardcore")
+                            CalendarLegendDot(
+                                color = ModeCreativeBlue,
+                                label = "Creativo",
+                                count = pendingCountByMode[ChecklistMode.CREATIVE] ?: 0
+                            )
+                            CalendarLegendDot(
+                                color = ModeSurvivalGreen,
+                                label = "Supervivencia",
+                                count = pendingCountByMode[ChecklistMode.SURVIVAL] ?: 0
+                            )
+                            CalendarLegendDot(
+                                color = ModeHardcoreRed,
+                                label = "Hardcore",
+                                count = pendingCountByMode[ChecklistMode.HARDCORE] ?: 0
+                            )
                         }
                     }
                 }
@@ -330,90 +369,141 @@ fun CalendarScreen(
             item(key = "selected_day_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = DateTimeUtils.dayHeadline(uiState.selectedDate),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    TextButton(
-                        onClick = onAddTaskForSelectedDate,
-                        modifier = Modifier.testTag("day_add_event_btn")
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = "DÍA SELECCIONADO",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.6.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = colors.muted
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Agregar")
+                        Crossfade(
+                            targetState = uiState.selectedDate,
+                            animationSpec = tween(durationMillis = 250),
+                            label = "calendar_selected_day"
+                        ) { date ->
+                            val prefix = if (date == today) "Hoy · " else ""
+                            Text(
+                                text = "$prefix${DateTimeUtils.dayHeadline(date)}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.inkPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (colors.isDark) Color.White.copy(alpha = 0.05f) else colors.cardGlass,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onAddTaskForSelectedDate)
+                            .testTag("day_add_event_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Agregar",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.inkPrimary
+                            )
+                        }
                     }
                 }
             }
 
-            if (selectedDayPendingTasks.isNotEmpty()) {
+            if (selectedDayTasks.isNotEmpty()) {
                 items(
-                    items = selectedDayPendingTasks,
+                    items = selectedDayTasks,
                     key = { "cal_day_task_${it.id}" }
                 ) { task ->
-                    CalendarPendingTaskCard(
+                    CalendarSelectedDayTaskCard(
                         task = task,
                         onToggle = { onToggleChecklistTask(task) },
-                        onClick = { onEditChecklistTask(task) }
+                        onEdit = { onEditChecklistTask(task) },
+                        onDelete = { onDeleteChecklistTask(task) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             } else {
                 item(key = "empty_day_state") {
                     Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.cardGlass,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        shadowElevation = if (colors.isDark) 0.dp else 3.dp
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(20.dp),
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(52.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .background(colors.amberTint),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.EventAvailable,
-                                    contentDescription = "Día sin tareas pendientes",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(32.dp)
+                                    contentDescription = null,
+                                    tint = colors.amberText,
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
                             Text(
-                                text = "Sin tareas por realizar este día",
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center
+                                text = "Día libre",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.inkPrimary
                             )
                             Text(
-                                text = "Agrega una actividad del Check list para ver su círculo de color en el calendario.",
+                                text = "No hay tareas por realizar este día. Agrega una y verás su círculo de color en el calendario.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.muted,
                                 textAlign = TextAlign.Center
                             )
-                            Button(
+                            Spacer(modifier = Modifier.height(4.dp))
+                            OutlinedButton(
                                 onClick = onAddTaskForSelectedDate,
+                                border = BorderStroke(1.dp, colors.amberBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier.testTag("empty_state_add_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = colors.amberText,
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Agregar tarea")
+                                Text(
+                                    text = "Agregar tarea",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.amberText
+                                )
                             }
                         }
                     }
@@ -423,11 +513,31 @@ fun CalendarScreen(
             // Full overview of all pending checklist tasks ("Por realizar") colored by mode
             if (pendingTasks.isNotEmpty()) {
                 item(key = "calendar_all_pending_header") {
-                    Text(
-                        text = "Por realizar (${pendingTasks.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.inkPrimary
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Por realizar",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.inkPrimary
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.amberTint)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${pendingTasks.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.amberText
+                            )
+                        }
+                    }
                 }
                 items(
                     items = pendingTasks,
@@ -436,7 +546,8 @@ fun CalendarScreen(
                     CalendarPendingTaskCard(
                         task = task,
                         onToggle = { onToggleChecklistTask(task) },
-                        onClick = { onEditChecklistTask(task) }
+                        onClick = { onEditChecklistTask(task) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -449,22 +560,215 @@ fun CalendarScreen(
 }
 
 @Composable
-private fun CalendarLegendDot(color: Color, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+private fun CalendarNavButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = MementoColors
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = contentDescription, onClick = onClick)
+            .testTag(testTag),
+        shape = CircleShape,
+        color = colors.cardSoft,
+        border = BorderStroke(1.dp, colors.cardBorder)
     ) {
-        Box(
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = colors.inkPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarLegendDot(color: Color, label: String, count: Int? = null) {
+    val colors = MementoColors
+    Surface(
+        shape = CircleShape,
+        color = colors.cardSoft,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 10.dp,
+                end = if (count != null) 5.dp else 12.dp,
+                top = 5.dp,
+                bottom = 5.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .border(width = 2.dp, color = color, shape = CircleShape)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.muted
+            )
+            if (count != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (count > 0) color else colors.divider)
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (count > 0) Color.White else colors.muted
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarSelectedDayTaskCard(
+    task: ChecklistTaskEntity,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MementoColors
+    val modeColors = checklistModeColors(task.mode)
+    val shortDue = remember(task.dueAtMillis) {
+        task.dueAtMillis?.let { DateTimeUtils.formatTaskDueLima(it) } ?: "Sin fecha"
+    }
+    val canEdit = task.mode != ChecklistMode.HARDCORE &&
+        !(task.mode == ChecklistMode.SURVIVAL && task.rescheduleCount >= 1)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("calendar_day_task_${task.id}"),
+        shape = RoundedCornerShape(20.dp),
+        color = if (task.isCompleted) colors.cardSoft else colors.cardGlass,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark || task.isCompleted) 0.dp else 2.dp
+    ) {
+        Row(
             modifier = Modifier
-                .size(11.dp)
-                .clip(CircleShape)
-                .border(width = 2.dp, color = color, shape = CircleShape)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MementoColors.muted
-        )
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        onClickLabel = if (task.isCompleted) "Marcar como pendiente" else "Marcar ${task.title}",
+                        onClick = onToggle
+                    )
+                    .testTag("calendar_toggle_task_${task.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (task.isCompleted) BubbleRed else Color.Transparent)
+                        .border(
+                            width = 1.6.dp,
+                            color = if (task.isCompleted) BubbleRed else colors.cardBorder,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (task.isCompleted) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "Completada",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = if (task.isCompleted) {
+                            androidx.compose.ui.text.style.TextDecoration.LineThrough
+                        } else {
+                            androidx.compose.ui.text.style.TextDecoration.None
+                        }
+                    ),
+                    color = if (task.isCompleted) colors.completed else colors.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(modeColors.accent)
+                    )
+                    Text(
+                        text = "${task.mode.label} · $shortDue",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (canEdit && !task.isCompleted) {
+                androidx.compose.material3.IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("calendar_edit_task_${task.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Editar ${task.title}",
+                        tint = colors.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                androidx.compose.material3.IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("calendar_delete_task_${task.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Eliminar ${task.title}",
+                        tint = colors.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -472,7 +776,8 @@ private fun CalendarLegendDot(color: Color, label: String) {
 private fun CalendarPendingTaskCard(
     task: ChecklistTaskEntity,
     onToggle: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = MementoColors
     val modeColors = checklistModeColors(task.mode)
@@ -481,59 +786,81 @@ private fun CalendarPendingTaskCard(
     }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = "Editar ${task.title}", onClick = onClick)
             .testTag("calendar_pending_task_${task.id}"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = colors.cardGlass,
-        border = BorderStroke(1.dp, modeColors.border)
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(modeColors.tint.copy(alpha = 0.14f))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(modeColors.accent)
-            )
-            Column(modifier = Modifier.weight(1f)) {
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(modeColors.tint),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .border(width = 2.5.dp, color = modeColors.accent, shape = CircleShape)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = task.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.inkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = dueText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = colors.muted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = dueText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = CircleShape,
                 color = modeColors.tint,
                 border = BorderStroke(1.dp, modeColors.border),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onToggle)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Marcar ${task.title}", onClick = onToggle)
             ) {
                 Text(
                     text = task.mode.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = modeColors.accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
         }
@@ -561,17 +888,25 @@ private fun CalendarDayCell(
     }
 
     val colors = MementoColors
-    val innerFillColor = when {
-        isToday && isSelected -> colors.todayFillSelected
-        isToday -> colors.todayFill
-        isSelected -> colors.redTint
-        else -> Color.Transparent
-    }
-    val textColor = when {
-        isToday -> colors.todayRing
-        isSelected -> colors.inkPrimary
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val innerFillColor by animateColorAsState(
+        targetValue = when {
+            isToday && isSelected -> colors.todayFillSelected
+            isToday -> colors.todayFill
+            isSelected -> colors.amberTint
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "calendar_day_fill"
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            isToday -> if (colors.isDark) Color(0xFF111014) else Color.White
+            isSelected -> colors.inkPrimary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "calendar_day_text"
+    )
 
     Box(
         modifier = modifier
@@ -579,7 +914,7 @@ private fun CalendarDayCell(
             .padding(2.dp)
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(innerFillColor)
+            .background(if (isToday) Color.Transparent else innerFillColor)
             .clickable(onClick = onClick)
             .testTag("calendar_day_${date.year}_${date.month}_${date.day}"),
         contentAlignment = Alignment.Center
@@ -621,24 +956,22 @@ private fun CalendarDayCell(
                 }
             }
 
-            // Today circular ring (white on dark mode, charcoal on light mode)
+            // Solid white filled circle (dark mode) / solid crimson circle (light mode) for today
             if (isToday) {
                 val todayInset = if (ringColors.isNotEmpty()) {
-                    inset + strokePx + 2.dp.toPx()
+                    inset + strokePx + 2.5.dp.toPx()
                 } else {
-                    inset
+                    inset + 1.dp.toPx()
                 }
                 val todayRadius = ((size.minDimension / 2f) - todayInset).coerceAtLeast(0f)
                 drawCircle(
                     color = colors.todayRing,
                     radius = todayRadius,
-                    center = Offset(size.width / 2f, size.height / 2f),
-                    style = Stroke(width = 2.dp.toPx())
+                    center = Offset(size.width / 2f, size.height / 2f)
                 )
             } else if (isSelected && ringColors.isEmpty()) {
-                // Subtle selection ring when the selected day has no activity ring
                 drawCircle(
-                    color = colors.divider,
+                    color = colors.cardBorder,
                     radius = ((size.minDimension / 2f) - inset).coerceAtLeast(0f),
                     center = Offset(size.width / 2f, size.height / 2f),
                     style = Stroke(width = 1.4.dp.toPx())
@@ -669,40 +1002,41 @@ private fun PermissionBannerCard(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val colors = MementoColors
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.amberTint,
+        border = BorderStroke(1.dp, colors.amberBorder)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                tint = colors.amberText,
+                modifier = Modifier.size(18.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.inkPrimary
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    color = colors.muted
                 )
             }
-            FilledTonalButton(
+            TextButton(
                 onClick = onClick,
                 modifier = Modifier.testTag(testTag)
             ) {
-                Text(ctaLabel)
+                Text(ctaLabel, color = colors.redBright)
             }
         }
     }

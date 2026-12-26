@@ -78,7 +78,8 @@ fun NotificationAndAlarmPreviewSection(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = colors.cardGlass,
-        border = BorderStroke(1.dp, colors.divider),
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_preview_section")

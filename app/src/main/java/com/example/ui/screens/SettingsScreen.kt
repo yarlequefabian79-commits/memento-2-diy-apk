@@ -189,7 +189,8 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider)
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 3.dp
                         ) {
                             Column(
                                 modifier = Modifier
@@ -237,7 +238,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = colors.redPrimary,
-                                        unfocusedBorderColor = colors.divider,
+                                        unfocusedBorderColor = colors.cardBorder,
                                         focusedTextColor = colors.inkPrimary,
                                         unfocusedTextColor = colors.inkPrimary,
                                         focusedLabelColor = colors.redBright,
@@ -270,7 +271,8 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider),
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                             modifier = Modifier.testTag("settings_theme_section")
                         ) {
                             Column(
@@ -324,10 +326,10 @@ fun SettingsScreen(
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = if (selected) colors.redPrimary else colors.grayTint,
+                                            color = if (selected) colors.redPrimary else colors.cardSoft,
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (selected) colors.redPrimary else colors.divider
+                                                if (selected) colors.redPrimary else colors.cardBorder
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -381,7 +383,8 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider)
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 3.dp
                         ) {
                             Row(
                                 modifier = Modifier
@@ -434,7 +437,8 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider),
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                             modifier = Modifier.testTag("settings_help_section")
                         ) {
                             Column(
@@ -463,10 +467,10 @@ fun SettingsScreen(
                                     val expanded = expandedFaqIndex == index
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (expanded) colors.amberTint else colors.grayTint,
+                                        color = if (expanded) colors.amberTint else colors.cardSoft,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (expanded) colors.amberBorder else colors.divider
+                                            if (expanded) colors.amberBorder else colors.cardBorder
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -517,7 +521,7 @@ fun SettingsScreen(
                                 ) {
                                     OutlinedButton(
                                         onClick = onReplayGuide,
-                                        border = BorderStroke(1.dp, colors.divider),
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -545,7 +549,8 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.redBorder)
+                            border = BorderStroke(1.dp, colors.redBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 3.dp
                         ) {
                             Column(
                                 modifier = Modifier

@@ -8,8 +8,10 @@
     <string name="nav_checklist">Check list</string>
     <string name="nav_calendar">Calendario</string>
     <string name="nav_assistant">Asistente</string>
-    <string name="assistant_title">A S I S T E N T E</string>
-    <string name="assistant_subtitle">Tu plan de hoy</string>
+    <string name="assistant_overline">ASISTENTE</string>
+    <string name="assistant_title">Tu plan de hoy</string>
+    <string name="assistant_subtitle">Cálculo local · Sin IA</string>
+    <string name="widget_calendar_description">Calendario mensual de Memento con tus tareas y acceso rápido.</string>
 
     <!-- Checklist -->
     <string name="checklist_title">Check list</string>

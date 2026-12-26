@@ -64,6 +64,7 @@ import com.example.data.model.AgendaItemEntity
 import com.example.data.model.AlertMode
 import com.example.ui.components.AgendaItemCard
 import com.example.ui.state.AgendaUiState
+import com.example.ui.theme.BubbleRed
 import com.example.ui.theme.MementoColors
 import com.example.ui.theme.RedBorderTranslucent
 import com.example.ui.theme.RedPrimary
@@ -147,57 +148,101 @@ fun ClockScreen(
             .sortedBy { it.triggerAtMillis }
     }
 
+    val shortDayMonthBadge = remember(limaCal) {
+        val monthShort = java.text.SimpleDateFormat("MMM", Locale.forLanguageTag("es-PE"))
+            .apply { timeZone = java.util.TimeZone.getTimeZone("America/Lima") }
+            .format(limaCal.time)
+            .replace(".", "")
+            .uppercase()
+        "${limaCal.get(Calendar.DAY_OF_MONTH)} $monthShort"
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp)
                 .testTag("clock_list"),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Editorial Serif Greeting Header + Amber Date Badge
+            item(key = "clock_editorial_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = DateTimeUtils.greetingForCurrentHour().uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 2.sp
+                            ),
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = uiState.userName.ifBlank { "Memento" },
+                            style = MaterialTheme.typography.displaySmall,
+                            color = colors.inkPrimary
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.amberTint,
+                        border = BorderStroke(1.dp, colors.amberBorder)
+                    ) {
+                        Text(
+                            text = shortDayMonthBadge,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = colors.amberText,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
             // Main Clock Face Card (Analog + Digital Peru Time)
             item(key = "clock_face_card") {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("clock_face_card"),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = colors.cardGlass,
-                    border = BorderStroke(1.dp, colors.divider)
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = if (colors.isDark) 0.dp else 4.dp
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        if (uiState.userName.isNotBlank()) {
-                            Text(
-                                text = "Hola, ${uiState.userName}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.inkPrimary
-                            )
-                        }
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CircleShape,
                             color = colors.amberTint,
                             border = BorderStroke(1.dp, colors.amberBorder)
                         ) {
                             Text(
                                 text = "HORA OFICIAL · LIMA, PERÚ (UTC-5)",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 1.2.sp
+                                    letterSpacing = 1.3.sp,
+                                    fontWeight = FontWeight.Medium
                                 ),
                                 color = colors.amberText,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
 
@@ -206,7 +251,7 @@ fun ClockScreen(
                             hour24 = limaCal.get(Calendar.HOUR_OF_DAY),
                             minute = limaCal.get(Calendar.MINUTE),
                             second = limaCal.get(Calendar.SECOND),
-                            modifier = Modifier.size(116.dp)
+                            modifier = Modifier.size(164.dp)
                         )
 
                         // Large Digital Readout
@@ -217,7 +262,8 @@ fun ClockScreen(
                             Text(
                                 text = clockDigits,
                                 style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = 40.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                                    fontSize = 46.sp,
                                     fontWeight = FontWeight.Light,
                                     letterSpacing = 2.sp
                                 ),
@@ -229,8 +275,8 @@ fun ClockScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = colors.redBright,
-                                modifier = Modifier.padding(bottom = 6.dp)
+                                color = colors.amberText,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
 
@@ -244,37 +290,51 @@ fun ClockScreen(
                 }
             }
 
-            // Tool Switcher: Alarmas / Temporizador / Cronómetro
+            // Unified Segmented Pill Tool Switcher: Alarmas / Temporizador / Cronómetro
             item(key = "clock_tool_tabs") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = colors.cardGlass,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    ClockToolTab.entries.forEach { tab ->
-                        val selected = selectedTool == tab
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { selectedTool = tab }
-                                .testTag("clock_tool_${tab.name.lowercase()}"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) colors.redTint else colors.cardGlass,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) colors.redPrimary else colors.divider
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ClockToolTab.entries.forEach { tab ->
+                            val selected = selectedTool == tab
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable { selectedTool = tab }
+                                    .testTag("clock_tool_${tab.name.lowercase()}"),
+                                shape = CircleShape,
+                                color = if (selected) {
+                                    if (colors.isDark) Color.White.copy(alpha = 0.12f) else colors.cardSoft
+                                } else {
+                                    Color.Transparent
+                                },
+                                border = if (selected) BorderStroke(1.dp, colors.cardBorder) else null
                             ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) colors.redBright else colors.muted
-                                )
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) colors.inkPrimary else colors.muted,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -291,16 +351,16 @@ fun ClockScreen(
                         ) {
                             Text(
                                 text = "Alarmas activas (${alarmsList.count { it.isAlarmActive }})",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.inkPrimary
                             )
                             Button(
                                 onClick = onCreateAlarm,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.redPrimary,
+                                    containerColor = BubbleRed,
                                     contentColor = Color.White
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.testTag("clock_new_alarm_btn")
                             ) {
                                 Icon(
@@ -317,26 +377,35 @@ fun ClockScreen(
                     if (alarmsList.isEmpty()) {
                         item(key = "clock_alarms_empty") {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 color = colors.cardGlass,
-                                border = BorderStroke(1.dp, colors.divider)
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                shadowElevation = if (colors.isDark) 0.dp else 3.dp
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(20.dp),
+                                        .padding(horizontal = 24.dp, vertical = 28.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AccessAlarm,
-                                        contentDescription = null,
-                                        tint = colors.redBright,
-                                        modifier = Modifier.size(30.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.redTint),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AccessAlarm,
+                                            contentDescription = null,
+                                            tint = BubbleRed,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                     Text(
                                         text = "Sin alarmas programadas",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = colors.inkPrimary
                                     )
                                     Text(
@@ -373,7 +442,8 @@ fun ClockScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider)
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 4.dp
                         ) {
                             Column(
                                 modifier = Modifier
@@ -509,7 +579,8 @@ fun ClockScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
                             color = colors.cardGlass,
-                            border = BorderStroke(1.dp, colors.divider)
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            shadowElevation = if (colors.isDark) 0.dp else 4.dp
                         ) {
                             Column(
                                 modifier = Modifier

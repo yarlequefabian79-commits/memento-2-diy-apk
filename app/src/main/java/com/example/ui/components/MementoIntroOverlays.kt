@@ -257,6 +257,17 @@ fun MementoSplashOverlay(
             .testTag("memento_splash_overlay"),
         contentAlignment = Alignment.Center
     ) {
+        // Rising layered crimson waves matching the main app wave header
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(210.dp)
+                .alpha(0.35f + 0.65f * squareAlpha.value)
+        ) {
+            MementoBottomWaves(modifier = Modifier.fillMaxSize())
+        }
+
         // Subtle radial crimson glow, faint expanding light ring & discrete floating particles
         Canvas(modifier = Modifier.fillMaxSize()) {
             val glowAlpha = (0.14f + 0.18f * fallProgress.value) * squareAlpha.value
@@ -921,7 +932,7 @@ fun MementoOnboardingOverlay(
                 .widthIn(max = 520.dp),
             shape = RoundedCornerShape(24.dp),
             color = colors.cardGlass,
-            border = BorderStroke(1.dp, colors.divider),
+            border = BorderStroke(1.dp, colors.cardBorder),
             shadowElevation = 18.dp
         ) {
             Column(

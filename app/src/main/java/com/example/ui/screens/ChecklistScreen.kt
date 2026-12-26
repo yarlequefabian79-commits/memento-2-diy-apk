@@ -1,5 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,12 +63,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
+import com.example.ui.components.WheelTimePicker
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,209 +192,68 @@ fun ChecklistScreen(
     val totalCount = sectionTasks.size
     val completedCount = remember(sectionTasks) { sectionTasks.count { it.isCompleted } }
 
+    val progress = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "checklist_progress"
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp)
                 .testTag("checklist_list"),
-            contentPadding = PaddingValues(bottom = 108.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+            contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Main clean card container: counter + 4 Checklist sections
             item(key = "memento_top_card") {
-                Surface(
+                ChecklistHeaderCard(
+                    completedCount = completedCount,
+                    totalCount = totalCount,
+                    progress = animatedProgress,
+                    nowMillis = nowMillis,
+                    activeSection = activeSection,
+                    sectionCounts = sectionCounts,
+                    hasNotificationPermission = uiState.hasNotificationPermission,
+                    onSelectSection = onSelectSection,
+                    onClearCompleted = onClearCompleted,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onRegisterTutorialTarget = onRegisterTutorialTarget
+                )
+            }
+
+            item(key = "pending_label") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            onRegisterTutorialTarget(TutorialTarget.LIST_SECTIONS, coords.boundsInRoot())
-                        },
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    color = colors.cardGlass,
-                    border = BorderStroke(1.dp, colors.divider)
+                        .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Franja con el contador en ámbar translúcido + botón Vaciar para cada check list
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(colors.amberTint)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "$completedCount de $totalCount realizadas",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = colors.amberText,
-                                    modifier = Modifier.testTag("checklist_counter_text")
-                                )
-                                Text(
-                                    text = DateTimeUtils.currentLimaTimeLabel(nowMillis),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.muted
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { onClearCompleted(activeSection) },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (completedCount > 0) colors.redBorder else colors.divider
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("checklist_vaciar_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = if (completedCount > 0) colors.redBright else colors.muted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.checklist_clear_completed),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (completedCount > 0) colors.redBright else colors.muted
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-
-                        // Cuatro secciones: Todas, Creativo, Supervivencia, Hardcore
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned { coords ->
-                                        onRegisterTutorialTarget(TutorialTarget.MODE_SELECTOR, coords.boundsInRoot())
-                                    }
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ChecklistSection.entries.forEach { section ->
-                                    val selected = activeSection == section
-                                    val sectionCount = sectionCounts[section] ?: 0
-                                    val (accent, tint, borderCol) = when (section) {
-                                        ChecklistSection.ALL -> Triple(
-                                            colors.amberAccent,
-                                            colors.amberTint,
-                                            colors.amberBorder
-                                        )
-                                        ChecklistSection.CREATIVE -> Triple(
-                                            ModeCreativeBlue,
-                                            ModeCreativeBlueTint,
-                                            ModeCreativeBlueBorder
-                                        )
-                                        ChecklistSection.SURVIVAL -> Triple(
-                                            ModeSurvivalGreen,
-                                            ModeSurvivalGreenTint,
-                                            ModeSurvivalGreenBorder
-                                        )
-                                        ChecklistSection.HARDCORE -> Triple(
-                                            ModeHardcoreRed,
-                                            ModeHardcoreRedTint,
-                                            ModeHardcoreRedBorder
-                                        )
-                                    }
-
-                                    Surface(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { onSelectSection(section) }
-                                            .testTag("checklist_section_${section.name.lowercase()}"),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (selected) tint else colors.grayTint,
-                                        border = BorderStroke(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) accent else borderCol.copy(alpha = 0.35f)
-                                        )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accent)
-                                            )
-                                            Text(
-                                                text = "${section.label} ($sectionCount)",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (selected) colors.inkPrimary else colors.muted
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            val sectionHint = activeSection.mode?.description
-                                ?: "Todas tus actividades en Creativo (azul), Supervivencia (verde) y Hardcore (rojo)."
-                            Text(
-                                text = sectionHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.muted
-                            )
-                        }
-
-                        if (!uiState.hasNotificationPermission) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .padding(bottom = 12.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.amberTint,
-                                border = BorderStroke(1.dp, colors.amberBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.NotificationsOff,
-                                        contentDescription = null,
-                                        tint = colors.amberText,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "Activa las notificaciones para recibir avisos antes de vencer.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.inkPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = onRequestNotificationPermission,
-                                        modifier = Modifier.testTag("checklist_enable_notif_btn")
-                                    ) {
-                                        Text("Permitir", color = colors.redBright)
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+                    Text(
+                        text = "Pendientes",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.inkPrimary
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.cardGlass,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Text(
+                            text = "${orderedTasks.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.inkPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
@@ -415,17 +284,10 @@ fun ChecklistScreen(
                 }
             } else if (orderedTasks.isEmpty()) {
                 item(key = "empty_checklist_unified") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.cardGlass
-                    ) {
-                        Text(
-                            text = "No tienes tareas pendientes en ${activeSection.label}. Toca + para crear una.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.muted,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
-                        )
-                    }
+                    ChecklistEmptyState(
+                        sectionLabel = activeSection.label,
+                        modifier = Modifier.animateItem()
+                    )
                 }
             } else {
                 items(
@@ -453,40 +315,364 @@ fun ChecklistScreen(
             }
 
             item(key = "memento_bottom_cap") {
+                Button(
+                    onClick = onOpenNewTask,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RedPrimary,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .testTag("checklist_new_task_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Nueva tarea",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun sectionStyleColors(section: ChecklistSection): ModeStyleColors {
+    val colors = MementoColors
+    return when (section) {
+        ChecklistSection.ALL -> ModeStyleColors(
+            accent = colors.amberAccent,
+            tint = colors.amberTint,
+            border = colors.amberBorder
+        )
+        ChecklistSection.CREATIVE -> checklistModeColors(ChecklistMode.CREATIVE)
+        ChecklistSection.SURVIVAL -> checklistModeColors(ChecklistMode.SURVIVAL)
+        ChecklistSection.HARDCORE -> checklistModeColors(ChecklistMode.HARDCORE)
+    }
+}
+
+@Composable
+private fun ChecklistHeaderCard(
+    completedCount: Int,
+    totalCount: Int,
+    progress: Float,
+    nowMillis: Long,
+    activeSection: ChecklistSection,
+    sectionCounts: Map<ChecklistSection, Int>,
+    hasNotificationPermission: Boolean,
+    onSelectSection: (ChecklistSection) -> Unit,
+    onClearCompleted: (ChecklistSection) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onRegisterTutorialTarget: (TutorialTarget, Rect) -> Unit
+) {
+    val colors = MementoColors
+    val activeColors = sectionStyleColors(activeSection)
+    val ringColor by animateColorAsState(
+        targetValue = activeColors.accent,
+        animationSpec = tween(durationMillis = 400),
+        label = "checklist_ring_color"
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                onRegisterTutorialTarget(TutorialTarget.LIST_SECTIONS, coords.boundsInRoot())
+            },
+        shape = RoundedCornerShape(24.dp),
+        color = colors.cardGlass,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 4.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Tu progreso",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.muted
+                )
+                val canClear = completedCount > 0
+                OutlinedButton(
+                    onClick = { onClearCompleted(activeSection) },
+                    border = BorderStroke(1.dp, if (canClear) colors.redBorder else colors.cardBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("checklist_vaciar_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = null,
+                        tint = if (canClear) colors.redBright else colors.muted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.checklist_clear_completed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (canClear) colors.redBright else colors.muted
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "$completedCount de $totalCount realizadas",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.inkPrimary,
+                        modifier = Modifier.testTag("checklist_counter_text")
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = colors.muted,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = DateTimeUtils.currentLimaTimeLabel(nowMillis),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.size(64.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.size(64.dp),
+                        color = ringColor,
+                        strokeWidth = 6.dp,
+                        trackColor = colors.cardSoft,
+                        strokeCap = StrokeCap.Round
+                    )
+                    Text(
+                        text = "${(progress * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.inkPrimary
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        onRegisterTutorialTarget(TutorialTarget.MODE_SELECTOR, coords.boundsInRoot())
+                    }
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChecklistSection.entries.forEach { section ->
+                    ChecklistSectionChip(
+                        section = section,
+                        selected = activeSection == section,
+                        count = sectionCounts[section] ?: 0,
+                        onClick = { onSelectSection(section) }
+                    )
+                }
+            }
+
+            Crossfade(
+                targetState = activeSection,
+                animationSpec = tween(durationMillis = 300),
+                label = "checklist_section_hint",
+                modifier = Modifier.fillMaxWidth()
+            ) { section ->
+                Text(
+                    text = section.mode?.description
+                        ?: "Todas tus actividades en Creativo (azul), Supervivencia (verde) y Hardcore (rojo).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
+            }
+
+            if (!hasNotificationPermission) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-                    color = colors.cardGlass,
-                    border = BorderStroke(1.dp, colors.divider)
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.amberTint,
+                    border = BorderStroke(1.dp, colors.amberBorder)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.Center
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = onOpenNewTask,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RedPrimary,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("checklist_new_task_btn")
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsOff,
+                            contentDescription = null,
+                            tint = colors.amberText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Activa las notificaciones para recibir avisos antes de vencer.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onRequestNotificationPermission,
+                            modifier = Modifier.testTag("checklist_enable_notif_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Nueva tarea")
+                            Text("Permitir", color = colors.redBright)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistSectionChip(
+    section: ChecklistSection,
+    selected: Boolean,
+    count: Int,
+    onClick: () -> Unit
+) {
+    val colors = MementoColors
+    val style = sectionStyleColors(section)
+    val chipSpec = tween<Color>(durationMillis = 250)
+    val container by animateColorAsState(
+        targetValue = if (selected) style.accent else colors.cardSoft,
+        animationSpec = chipSpec,
+        label = "chip_container_${section.name}"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) style.accent else colors.cardBorder,
+        animationSpec = chipSpec,
+        label = "chip_border_${section.name}"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) Color.White else colors.inkPrimary,
+        animationSpec = chipSpec,
+        label = "chip_text_${section.name}"
+    )
+    val subTextColor by animateColorAsState(
+        targetValue = if (selected) Color.White.copy(alpha = 0.85f) else colors.muted,
+        animationSpec = chipSpec,
+        label = "chip_subtext_${section.name}"
+    )
+
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Ver ${section.label}", onClick = onClick)
+            .testTag("checklist_section_${section.name.lowercase()}"),
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (selected) 3.dp else 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Color.White else style.accent)
+                )
+                Text(
+                    text = section.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = subTextColor,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = textColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChecklistEmptyState(
+    sectionLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = MementoColors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.cardGlass,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 3.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(colors.amberTint),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = colors.amberText,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Text(
+                text = "Todo al día",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.inkPrimary
+            )
+            Text(
+                text = "No tienes tareas pendientes en $sectionLabel. Toca + para crear una.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -555,186 +741,223 @@ private fun ChecklistTaskRowCard(
         )
     }
 
+    val checkScale by animateFloatAsState(
+        targetValue = if (task.isCompleted) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "check_scale_${task.id}"
+    )
+    val checkFill by animateColorAsState(
+        targetValue = when {
+            task.isCompleted -> modeColors.accent
+            isOverdue -> colors.redTint
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "check_fill_${task.id}"
+    )
+    val checkBorder = if (isOverdue && !task.isCompleted) colors.overdueRed else modeColors.accent
     val rowBackground = if (task.isCompleted) colors.cardSoft else colors.cardGlass
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = rowBackground
+        shape = RoundedCornerShape(18.dp),
+        color = rowBackground,
+        border = BorderStroke(1.dp, if (colors.isDark) modeColors.border.copy(alpha = 0.5f) else colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !task.isCompleted, onClickLabel = "Editar tarea", onClick = onEdit)
+                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)
+                .testTag("checklist_row_task_${task.id}"),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !task.isCompleted, onClick = onEdit)
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                    .testTag("checklist_row_task_${task.id}"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Color-coded mode bar
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (task.isCompleted) colors.completed else modeColors.accent)
-                )
-
-                // Square checkbox on the left (48dp touch target)
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(48.dp)
-                        .then(
-                            if (onCheckboxPositioned != null) {
-                                Modifier.onGloballyPositioned { coords ->
-                                    onCheckboxPositioned(coords.boundsInRoot())
-                                }
-                            } else {
-                                Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(48.dp)
+                    .then(
+                        if (onCheckboxPositioned != null) {
+                            Modifier.onGloballyPositioned { coords ->
+                                onCheckboxPositioned(coords.boundsInRoot())
                             }
-                        )
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = canToggle, onClick = onToggle)
-                        .testTag("checklist_toggle_task_${task.id}"),
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        enabled = canToggle,
+                        onClickLabel = if (task.isCompleted) "Marcar como pendiente" else "Marcar como realizada",
+                        onClick = onToggle
+                    )
+                    .testTag("checklist_toggle_task_${task.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(checkFill)
+                        .border(width = 2.dp, color = checkBorder, shape = CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = if (task.isCompleted) "Realizada" else null,
+                        tint = Color.White,
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(
-                                when {
-                                    task.isCompleted -> modeColors.accent
-                                    isOverdue -> colors.redTint
-                                    else -> Color.Transparent
-                                }
-                            )
-                            .border(
-                                width = 2.dp,
-                                color = when {
-                                    task.isCompleted -> modeColors.accent
-                                    isOverdue -> colors.overdueRed
-                                    else -> modeColors.accent
-                                },
-                                shape = RoundedCornerShape(5.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (task.isCompleted) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = "Realizada",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
+                            .size(16.dp)
+                            .graphicsLayer {
+                                scaleX = checkScale
+                                scaleY = checkScale
+                                alpha = checkScale.coerceIn(0f, 1f)
+                            }
+                    )
                 }
+            }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 12.dp, end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
                             textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                         ),
                         color = if (task.isCompleted) colors.completed else colors.inkPrimary,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        color = outcomeBg,
+                        shape = CircleShape,
+                        border = BorderStroke(0.8.dp, outcomeBorder),
+                        modifier = Modifier.testTag("checklist_status_badge_${task.id}")
+                    ) {
+                        Text(
+                            text = outcomeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = outcomeFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = null,
+                        tint = if (isOverdue) colors.overdueRed else colors.muted,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
                         text = dueFormatted,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (task.isCompleted) colors.completed else colors.muted
+                        color = when {
+                            task.isCompleted -> colors.completed
+                            isOverdue -> colors.overdueRed
+                            else -> colors.muted
+                        }
                     )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = modeLimitText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = modeLimitColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("checklist_mode_limit_${task.id}")
-                    )
-
-                    if (task.note.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = task.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (task.isCompleted) colors.completed else colors.muted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
 
-                // Side badge showing only what happened: Se logró / Se venció / Por realizar
+                if (task.note.isNotBlank()) {
+                    Text(
+                        text = task.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (task.isCompleted) colors.completed else colors.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Surface(
-                    color = outcomeBg,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.8.dp, outcomeBorder),
-                    modifier = Modifier.testTag("checklist_status_badge_${task.id}")
+                    shape = CircleShape,
+                    color = if (task.isCompleted) colors.grayTint else modeColors.tint
                 ) {
-                    Text(
-                        text = outcomeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = outcomeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-
-                if (isLockedForChanges) {
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("checklist_lock_task_${task.id}")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = if (isLockedHardcore) {
-                                "Hardcore: 0 cambios permitidos"
-                            } else {
-                                "Supervivencia: 0 de 1 cambios restantes"
-                            },
-                            tint = if (isLockedHardcore) modeColors.accent else colors.completed,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else if (canDelete) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("checklist_delete_task_${task.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = stringResource(R.string.action_delete),
-                            tint = colors.muted,
-                            modifier = Modifier.size(20.dp)
+                        if (isLockedForChanges) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = modeLimitColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(modeLimitColor)
+                            )
+                        }
+                        Text(
+                            text = modeLimitText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = modeLimitColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("checklist_mode_limit_${task.id}")
                         )
                     }
                 }
             }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = colors.divider,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+
+            if (isLockedForChanges) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("checklist_lock_task_${task.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = if (isLockedHardcore) {
+                            "Hardcore: 0 cambios permitidos"
+                        } else {
+                            "Supervivencia: 0 de 1 cambios restantes"
+                        },
+                        tint = if (isLockedHardcore) modeColors.accent else colors.completed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else if (canDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("checklist_delete_task_${task.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Eliminar tarea",
+                        tint = colors.muted,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -1130,45 +1353,23 @@ fun TaskEditorBottomSheet(
     }
 
     if (showTimePicker) {
-        val timePickerState = rememberTimePickerState(
-            initialHour = state.time.hour,
-            initialMinute = state.time.minute,
-            is24Hour = false
-        )
+        var tempTime by remember(state.time) { mutableStateOf(state.time) }
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             containerColor = colors.datePickerSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Hora de vencimiento (Lima)", color = colors.inkPrimary) },
             text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(
-                        state = timePickerState,
-                        colors = TimePickerDefaults.colors(
-                            clockDialColor = colors.timePickerDialBg,
-                            selectorColor = BubbleRed,
-                            clockDialSelectedContentColor = Color.White,
-                            clockDialUnselectedContentColor = colors.inkPrimary,
-                            timeSelectorSelectedContainerColor = BubbleRed.copy(alpha = 0.25f),
-                            timeSelectorSelectedContentColor = if (colors.isDark) Color.White else BubbleRed,
-                            timeSelectorUnselectedContainerColor = colors.timePickerDialBg,
-                            timeSelectorUnselectedContentColor = colors.datePickerSecondaryText,
-                            periodSelectorSelectedContainerColor = BubbleRed,
-                            periodSelectorSelectedContentColor = Color.White,
-                            periodSelectorUnselectedContainerColor = colors.timePickerDialBg,
-                            periodSelectorUnselectedContentColor = colors.inkPrimary
-                        )
-                    )
-                }
+                WheelTimePicker(
+                    initialTime = state.time,
+                    onTimeChanged = { tempTime = it }
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onUpdate {
-                            it.copy(time = AgendaTime(timePickerState.hour, timePickerState.minute))
+                            it.copy(time = tempTime)
                         }
                         showTimePicker = false
                     },

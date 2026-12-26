@@ -17,15 +17,19 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -42,12 +46,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +63,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -92,7 +99,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -123,6 +132,7 @@ import com.example.data.local.AuraDatabase
 import com.example.data.repository.AgendaRepository
 import com.example.ui.components.AlarmSoundPickerDialog
 import com.example.ui.components.EventEditorBottomSheet
+import com.example.ui.components.FilmGrainOverlay
 import com.example.ui.components.FocusedAlarmAlertDialog
 import com.example.ui.components.MementoOnboardingOverlay
 import com.example.ui.components.MementoSplashOverlay
@@ -147,6 +157,8 @@ import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.MementoColors
 import com.example.ui.theme.RedPrimary
 import com.example.ui.theme.ThemeMode
+import com.example.util.AgendaDate
+import com.example.widget.MementoCalendarWidgetProvider
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -196,6 +208,9 @@ class MainActivity : ComponentActivity() {
             alarmScheduler = scheduler
         )
         val initialFocusId = intent?.getLongExtra(AlarmScheduler.EXTRA_ITEM_ID, -1L) ?: -1L
+        val initialOpenCalendar = intent?.getBooleanExtra(MementoCalendarWidgetProvider.EXTRA_OPEN_TAB_CALENDAR, false) == true
+        val initialSelectedDateMillis = intent?.getLongExtra(MementoCalendarWidgetProvider.EXTRA_SELECTED_DATE_MILLIS, -1L) ?: -1L
+        val initialOpenNewTask = intent?.getBooleanExtra(MementoCalendarWidgetProvider.EXTRA_OPEN_NEW_TASK, false) == true
 
         setContent {
             val agendaViewModel: AgendaViewModel = viewModel(
@@ -242,6 +257,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onPersistThemeMode = { mode ->
                                 prefs.edit().putString("theme_mode", mode.name).apply()
+                            },
+                            onWidgetDataChanged = {
+                                MementoCalendarWidgetProvider.refreshAll(applicationContext)
                             }
                         )
                     }
@@ -269,14 +287,32 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
 
-            LaunchedEffect(initialFocusId) {
+            LaunchedEffect(initialFocusId, initialOpenCalendar, initialSelectedDateMillis, initialOpenNewTask) {
                 if (initialFocusId > 0L) {
                     agendaViewModel.focusItemFromNotification(initialFocusId)
+                }
+                if (initialSelectedDateMillis > 0L) {
+                    agendaViewModel.selectDate(AgendaDate.fromMillis(initialSelectedDateMillis))
+                }
+                if (initialOpenCalendar) {
+                    agendaViewModel.selectTab(MainTab.CALENDAR)
+                }
+                if (initialOpenNewTask) {
+                    val targetDate = if (initialSelectedDateMillis > 0L) {
+                        AgendaDate.fromMillis(initialSelectedDateMillis)
+                    } else {
+                        AgendaDate.today()
+                    }
+                    agendaViewModel.selectTab(MainTab.CALENDAR)
+                    agendaViewModel.openNewTaskEditor(defaultMode = null, initialDate = targetDate)
                 }
             }
 
             AuraAgendaTheme(themeMode = uiState.themeMode) {
-                AuraAgendaApp(viewModel = agendaViewModel)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AuraAgendaApp(viewModel = agendaViewModel)
+                    FilmGrainOverlay(opacity = 0.20f)
+                }
             }
         }
     }
@@ -287,6 +323,22 @@ class MainActivity : ComponentActivity() {
         val itemId = intent.getLongExtra(AlarmScheduler.EXTRA_ITEM_ID, -1L)
         if (itemId > 0L) {
             activeViewModel?.focusItemFromNotification(itemId)
+        }
+        val selectedDateMillis = intent.getLongExtra(MementoCalendarWidgetProvider.EXTRA_SELECTED_DATE_MILLIS, -1L)
+        if (selectedDateMillis > 0L) {
+            activeViewModel?.selectDate(AgendaDate.fromMillis(selectedDateMillis))
+        }
+        if (intent.getBooleanExtra(MementoCalendarWidgetProvider.EXTRA_OPEN_TAB_CALENDAR, false)) {
+            activeViewModel?.selectTab(MainTab.CALENDAR)
+        }
+        if (intent.getBooleanExtra(MementoCalendarWidgetProvider.EXTRA_OPEN_NEW_TASK, false)) {
+            val targetDate = if (selectedDateMillis > 0L) {
+                AgendaDate.fromMillis(selectedDateMillis)
+            } else {
+                AgendaDate.today()
+            }
+            activeViewModel?.selectTab(MainTab.CALENDAR)
+            activeViewModel?.openNewTaskEditor(defaultMode = null, initialDate = targetDate)
         }
     }
 }
@@ -338,6 +390,10 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(uiState.selectedTab) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+    }
+
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
         if (msg != null) {
@@ -356,16 +412,61 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
         viewModel.selectTab(MainTab.CHECKLIST)
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MementoColors.background)
+    ) {
         val useNavRail = maxWidth >= 600.dp
+        val isDarkCanvas = MementoColors.isDark
+
+        // Ambient warm crimson-amber radial glow fading smoothly from top into obsidian
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = if (isDarkCanvas) {
+                        listOf(
+                            Color(0xFF4A181F).copy(alpha = 0.52f),
+                            Color(0xFF281214).copy(alpha = 0.24f),
+                            Color.Transparent
+                        )
+                    } else {
+                        listOf(
+                            Color(0xFFEF233C).copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    },
+                    center = Offset(size.width * 0.72f, size.height * 0.06f),
+                    radius = size.width * 0.92f
+                ),
+                center = Offset(size.width * 0.72f, size.height * 0.06f),
+                radius = size.width * 0.92f
+            )
+            if (isDarkCanvas) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF3E2610).copy(alpha = 0.28f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.16f, size.height * 0.12f),
+                        radius = size.width * 0.65f
+                    ),
+                    center = Offset(size.width * 0.16f, size.height * 0.12f),
+                    radius = size.width * 0.65f
+                )
+            }
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MementoColors.background,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Horizontal
             ),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState)
+            },
             topBar = {
                 val currentIsDark = MementoColors.isDark
                 MementoTopBar(
@@ -386,22 +487,26 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
                 }
             },
             floatingActionButton = {
+                val fabShape = RoundedCornerShape(18.dp)
                 when (uiState.selectedTab) {
                     MainTab.CLOCK -> FloatingActionButton(
                         onClick = viewModel::requestNewAlarm,
-                        containerColor = RedPrimary,
+                        shape = fabShape,
+                        containerColor = BubbleRed,
                         contentColor = Color.White,
                         modifier = Modifier.testTag("fab_new_alarm")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccessAlarm,
-                            contentDescription = "Nueva alarma"
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Nueva alarma",
+                            modifier = Modifier.size(26.dp)
                         )
                     }
 
                     MainTab.CHECKLIST -> FloatingActionButton(
                         onClick = { viewModel.openNewTaskEditor() },
-                        containerColor = RedPrimary,
+                        shape = fabShape,
+                        containerColor = BubbleRed,
                         contentColor = Color.White,
                         modifier = Modifier
                             .onGloballyPositioned { coords ->
@@ -411,7 +516,8 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = "Nueva tarea"
+                            contentDescription = "Nueva tarea",
+                            modifier = Modifier.size(26.dp)
                         )
                     }
 
@@ -419,17 +525,19 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
                         onClick = {
                             viewModel.openNewTaskEditor(defaultMode = null, initialDate = uiState.selectedDate)
                         },
-                        containerColor = RedPrimary,
+                        shape = fabShape,
+                        containerColor = BubbleRed,
                         contentColor = Color.White,
                         modifier = Modifier.testTag("fab_new_event")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Nueva tarea"
+                            imageVector = Icons.Filled.EditCalendar,
+                            contentDescription = "Nueva tarea",
+                            modifier = Modifier.size(24.dp)
                         )
                     }
 
-                    MainTab.ASSISTANT -> { /* No FAB on Assistant to keep chat input clear */ }
+                    MainTab.ASSISTANT -> { /* Local planner screen stays uncluttered without FAB */ }
                 }
             }
         ) { innerPadding ->
@@ -504,6 +612,7 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
                                 },
                                 onEditChecklistTask = viewModel::openEditTaskEditor,
                                 onToggleChecklistTask = viewModel::toggleChecklistTask,
+                                onDeleteChecklistTask = viewModel::deleteChecklistTask,
                                 onRequestNotificationPermission = requestNotifications,
                                 onRegisterCalendarTarget = { rect ->
                                     tutorialTargets[TutorialTarget.CALENDAR_GRID] = rect
@@ -513,12 +622,10 @@ private fun AuraAgendaApp(viewModel: AgendaViewModel) {
 
                             MainTab.ASSISTANT -> AssistantScreen(
                                 uiState = uiState,
-                                onQuickFocusFirst = viewModel::highlightFirstAssistantTask,
-                                onReorganize = viewModel::reorganizeAssistant,
+                                onRefreshNow = viewModel::refreshAssistantNow,
                                 onToggleTask = viewModel::toggleChecklistTask,
                                 onRescheduleTask = viewModel::rescheduleTaskFromAssistant,
                                 onDeleteTask = viewModel::deleteChecklistTask,
-                                onCreateGuidedTask = viewModel::createGuidedTask,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -623,8 +730,8 @@ private fun MementoTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("memento_top_bar"),
-        color = colors.topBar,
-        shadowElevation = if (isDark) 0.dp else 2.dp
+        color = if (isDark) Color.Transparent else colors.topBar.copy(alpha = 0.96f),
+        shadowElevation = if (isDark) 0.dp else 1.dp
     ) {
         Column(
             modifier = Modifier
@@ -632,97 +739,108 @@ private fun MementoTopBar(
                 .statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 680.dp)
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF0A0608),
+                    border = BorderStroke(1.dp, colors.divider.copy(alpha = 0.55f)),
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(id = R.drawable.img_pitagoras_logo),
+                        contentDescription = "Logo oficial de Memento",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF040404)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_pitagoras_logo),
-                            contentDescription = "Logo oficial de Memento",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .testTag("top_bar_logo")
-                        )
-                    }
+                            .size(38.dp)
+                            .testTag("top_bar_logo")
+                    )
                 }
 
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.top_bar_title),
-                        style = MaterialTheme.typography.titleLarge.copy(
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 19.sp,
-                            letterSpacing = 4.5.sp
+                            fontSize = 15.sp,
+                            letterSpacing = 3.8.sp
                         ),
-                        color = colors.topBarTitle,
-                        textAlign = TextAlign.Center,
+                        color = colors.inkPrimary,
+                        maxLines = 1,
                         modifier = Modifier.testTag("top_bar_title")
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.top_bar_subtitle),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 10.5.sp,
+                            fontSize = 9.5.sp,
                             letterSpacing = 1.6.sp
                         ),
-                        color = colors.redBright,
-                        textAlign = TextAlign.Center,
+                        color = colors.muted,
+                        maxLines = 1,
                         modifier = Modifier.testTag("top_bar_subtitle")
                     )
                 }
 
                 Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier.testTag("top_bar_theme_toggle_btn")
                     ) {
-                        Icon(
-                            imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                            contentDescription = if (isDark) "Cambiar a modo claro" else "Cambiar a modo oscuro",
-                            tint = colors.topBarTitle,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color.White.copy(alpha = 0.05f) else colors.cardSoft)
+                                .border(1.dp, colors.cardBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = if (isDark) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("top_bar_settings_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.action_settings),
-                            tint = colors.topBarTitle,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color.White.copy(alpha = 0.05f) else colors.cardSoft)
+                                .border(1.dp, colors.cardBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.action_settings),
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
 
             HorizontalDivider(
-                thickness = 1.5.dp,
-                color = colors.redPrimary.copy(alpha = 0.78f)
+                thickness = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.07f) else colors.cardBorder
             )
         }
     }
@@ -734,267 +852,223 @@ private fun MementoScoopedBottomBar(
     onSelectTab: (MainTab) -> Unit,
     onRegisterBarBounds: (Rect) -> Unit
 ) {
-    val activeIndex = PRIMARY_NAV_TABS.indexOf(selectedTab).takeIf { it >= 0 } ?: 1
-    // Vertical lift animation: the red circle rises straight UP at the selected tab instead of sliding sideways
-    val liftProgress = remember { Animatable(1f) }
-    var previousIndex by remember { mutableStateOf(activeIndex) }
-
-    LaunchedEffect(activeIndex) {
-        if (activeIndex != previousIndex) {
-            previousIndex = activeIndex
-            liftProgress.snapTo(0f)
-            liftProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-        }
-    }
-
+    val colors = MementoColors
+    val reducedMotion = LocalReducedMotion.current
     val density = LocalDensity.current
-    val navInsetBottomDp = with(density) {
-        WindowInsets.navigationBars.getBottom(density).toDp()
-    }
+    val tabCount = PRIMARY_NAV_TABS.size
+    val activeIndex = PRIMARY_NAV_TABS.indexOf(selectedTab).coerceAtLeast(0)
 
-    val bubbleSize = 48.dp
-    val bubbleProtrusion = 20.dp
-    val barBodyHeight = 68.dp
-    val scoopRadius = 31.dp
-    val shoulderRadius = 6.dp
-    val topCornerRadius = 18.dp
-    val bubbleDropDistance = 24.dp
-    val bubbleCenterOffsetFromBarTop = (bubbleSize / 2) - bubbleProtrusion // 4.dp
+    val animatedIndex by animateFloatAsState(
+        targetValue = activeIndex.toFloat(),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "scoop_active_index"
+    )
 
-    val liftValue = liftProgress.value
-    val clampedAlpha = (0.45f + 0.55f * liftValue.coerceIn(0f, 1f)).coerceIn(0f, 1f)
-    val scoopScale = liftValue.coerceIn(0.15f, 1.05f)
+    val barBgColor = if (colors.isDark) BottomBarDark else BottomBarLight
+    val barBorderColor = if (colors.isDark) Color.White.copy(alpha = 0.10f) else colors.cardBorder
+    val bubbleBgColor = if (colors.isDark) Color(0xFF2B1418) else Color(0xFFFFFFFF)
+    val bubbleRingColor = if (colors.isDark) BubbleRed else BubbleRed
+    val bubbleIconTint = if (colors.isDark) BubbleRedLight else BubbleRed
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(bubbleProtrusion + barBodyHeight + navInsetBottomDp)
-            .background(Color.Transparent)
-            .onGloballyPositioned { coords ->
-                onRegisterBarBounds(coords.boundsInRoot())
-            }
-            .testTag("memento_bottom_bar")
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val totalWidthPx = with(density) { maxWidth.toPx() }
-        val protrusionPx = with(density) { bubbleProtrusion.toPx() }
-        val scoopRPx = with(density) { scoopRadius.toPx() } * (0.72f + 0.28f * scoopScale)
-        val shoulderRPx = with(density) { shoulderRadius.toPx() }
-        val cornerPx = with(density) { topCornerRadius.toPx() }
-        val centerOffsetY = with(density) { bubbleCenterOffsetFromBarTop.toPx() }
-        val bubbleSizePx = with(density) { bubbleSize.toPx() }
-        val dropPx = with(density) { bubbleDropDistance.toPx() }
-
-        val tabCount = PRIMARY_NAV_TABS.size
-        val slotWidthPx = totalWidthPx / tabCount
-        val activeCenterXPx = slotWidthPx * (activeIndex + 0.5f)
-        val scoopCenterYPx = protrusionPx + centerOffsetY
-
-        val barIsDark = MementoColors.isDark
-        val barBgColor = if (barIsDark) BottomBarDark else BottomBarLight
-        val barStrokeColor = if (barIsDark) Color.Transparent else Color(0x1F141418)
-
-        // 1. Adaptive dark/light bar with rounded top corners, flat bottom edge, and curved scoop rising at active tab
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val topY = protrusionPx
-
-            val dy = (topY + shoulderRPx) - scoopCenterYPx
-            val distSq = (scoopRPx + shoulderRPx) * (scoopRPx + shoulderRPx) - dy * dy
-            val dx = sqrt(distSq.coerceAtLeast(1f))
-
-            val leftShoulderCx = (activeCenterXPx - dx).coerceAtLeast(cornerPx + 2f)
-            val rightShoulderCx = (activeCenterXPx + dx).coerceAtMost(w - cornerPx - 2f)
-            val shoulderCy = topY + shoulderRPx
-
-            val txLeft = activeCenterXPx - (activeCenterXPx - leftShoulderCx) * scoopRPx / (scoopRPx + shoulderRPx)
-            val tyLeft = scoopCenterYPx + (shoulderCy - scoopCenterYPx) * scoopRPx / (scoopRPx + shoulderRPx)
-            val txRight = activeCenterXPx + (rightShoulderCx - activeCenterXPx) * scoopRPx / (scoopRPx + shoulderRPx)
-            val tyRight = tyLeft
-
-            fun angleDeg(fromX: Float, fromY: Float, toX: Float, toY: Float): Float =
-                (atan2((toY - fromY).toDouble(), (toX - fromX).toDouble()) * 180.0 / PI).toFloat()
-
-            val leftShoulderStartDeg = -90f
-            val leftShoulderEndDeg = angleDeg(leftShoulderCx, shoulderCy, txLeft, tyLeft)
-            var leftShoulderSweep = leftShoulderEndDeg - leftShoulderStartDeg
-            if (leftShoulderSweep < 0f) leftShoulderSweep += 360f
-
-            val scoopStartDeg = angleDeg(activeCenterXPx, scoopCenterYPx, txLeft, tyLeft)
-            val scoopEndDeg = angleDeg(activeCenterXPx, scoopCenterYPx, txRight, tyRight)
-            var scoopSweep = scoopEndDeg - scoopStartDeg
-            if (scoopSweep > 0f) scoopSweep -= 360f
-
-            val rightShoulderStartDeg = angleDeg(rightShoulderCx, shoulderCy, txRight, tyRight)
-            val rightShoulderEndDeg = -90f
-            var rightShoulderSweep = rightShoulderEndDeg - rightShoulderStartDeg
-            if (rightShoulderSweep < 0f) rightShoulderSweep += 360f
-
-            val barPath = Path().apply {
-                moveTo(0f, topY + cornerPx)
-                quadraticTo(0f, topY, cornerPx, topY)
-                lineTo(leftShoulderCx, topY)
-                arcTo(
-                    rect = Rect(
-                        left = leftShoulderCx - shoulderRPx,
-                        top = shoulderCy - shoulderRPx,
-                        right = leftShoulderCx + shoulderRPx,
-                        bottom = shoulderCy + shoulderRPx
-                    ),
-                    startAngleDegrees = leftShoulderStartDeg,
-                    sweepAngleDegrees = leftShoulderSweep,
-                    forceMoveTo = false
-                )
-                arcTo(
-                    rect = Rect(
-                        left = activeCenterXPx - scoopRPx,
-                        top = scoopCenterYPx - scoopRPx,
-                        right = activeCenterXPx + scoopRPx,
-                        bottom = scoopCenterYPx + scoopRPx
-                    ),
-                    startAngleDegrees = scoopStartDeg,
-                    sweepAngleDegrees = scoopSweep,
-                    forceMoveTo = false
-                )
-                arcTo(
-                    rect = Rect(
-                        left = rightShoulderCx - shoulderRPx,
-                        top = shoulderCy - shoulderRPx,
-                        right = rightShoulderCx + shoulderRPx,
-                        bottom = shoulderCy + shoulderRPx
-                    ),
-                    startAngleDegrees = rightShoulderStartDeg,
-                    sweepAngleDegrees = rightShoulderSweep,
-                    forceMoveTo = false
-                )
-                lineTo(w - cornerPx, topY)
-                quadraticTo(w, topY, w, topY + cornerPx)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-
-            drawPath(path = barPath, color = barBgColor, style = Fill)
-            if (!barIsDark) {
-                drawPath(path = barPath, color = barStrokeColor, style = Stroke(width = 1.dp.toPx()))
-            }
-        }
-
-        // 2. Floating red circle bubble (#E24B4A) lifting straight UP from the bar into the open scoop
-        val activeTab = PRIMARY_NAV_TABS[activeIndex]
-        val activeIcon = when (activeTab) {
-            MainTab.CLOCK -> Icons.Filled.Schedule
-            MainTab.CHECKLIST -> Icons.Filled.CheckBox
-            MainTab.CALENDAR -> Icons.Filled.CalendarMonth
-            MainTab.ASSISTANT -> Icons.Filled.AutoAwesome
-        }
-        val activeLabel = when (activeTab) {
-            MainTab.CLOCK -> stringResource(R.string.nav_clock)
-            MainTab.CHECKLIST -> stringResource(R.string.nav_checklist)
-            MainTab.CALENDAR -> stringResource(R.string.nav_calendar)
-            MainTab.ASSISTANT -> stringResource(R.string.nav_assistant)
-        }
-        val bubbleOffsetY = (dropPx * (1f - liftValue)).roundToInt()
-
-        Box(
-            modifier = Modifier
-                .offset {
-                    IntOffset(
-                        x = (activeCenterXPx - bubbleSizePx / 2f).roundToInt(),
-                        y = bubbleOffsetY
-                    )
-                }
-                .size(bubbleSize)
-                .alpha(clampedAlpha)
-                .background(color = BubbleRed, shape = CircleShape)
-                .testTag("nav_floating_bubble"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = activeIcon,
-                contentDescription = activeLabel,
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        // 3. Four interactive tab slots & label row inside the dark bar
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = bubbleProtrusion, bottom = navInsetBottomDp)
-                .height(barBodyHeight),
-            verticalAlignment = Alignment.Bottom
+                .widthIn(max = 560.dp)
+                .height(88.dp)
+                .onGloballyPositioned { coords ->
+                    onRegisterBarBounds(coords.boundsInRoot())
+                }
+                .testTag("memento_bottom_bar")
         ) {
-            PRIMARY_NAV_TABS.forEach { tab ->
-                val selected = selectedTab == tab
-                val label = when (tab) {
-                    MainTab.CLOCK -> stringResource(R.string.nav_clock)
-                    MainTab.CHECKLIST -> stringResource(R.string.nav_checklist)
-                    MainTab.CALENDAR -> stringResource(R.string.nav_calendar)
-                    MainTab.ASSISTANT -> stringResource(R.string.nav_assistant)
-                }
-                val inactiveIcon = when (tab) {
-                    MainTab.CLOCK -> Icons.Outlined.Schedule
-                    MainTab.CHECKLIST -> Icons.Outlined.CheckBox
-                    MainTab.CALENDAR -> Icons.Outlined.CalendarMonth
-                    MainTab.ASSISTANT -> Icons.Outlined.AutoAwesome
-                }
-                val colors = MementoColors
-                val labelColor by animateColorAsState(
-                    targetValue = when {
-                        selected && colors.isDark -> BubbleRedLight
-                        selected -> colors.redPrimary
-                        colors.isDark -> Color.White
-                        else -> colors.muted
-                    },
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                    label = "nav_label_color"
-                )
-                val inactiveTint = if (colors.isDark) Color.White else colors.muted
-                val interactionSource = remember { MutableInteractionSource() }
+            val totalWidthPx = with(density) { maxWidth.toPx() }
+            val slotWidthPx = totalWidthPx / tabCount
+            val barTopPx = with(density) { 24.dp.toPx() }
+            val barHeightPx = with(density) { 64.dp.toPx() }
+            val cornerPx = with(density) { 20.dp.toPx() }
+            val scoopHalfWidthPx = with(density) { 42.dp.toPx() }
+            val scoopDepthPx = with(density) { 30.dp.toPx() }
+            val centerXPx = (animatedIndex + 0.5f) * slotWidthPx
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null
-                        ) { onSelectTab(tab) }
-                        .padding(start = 2.dp, end = 2.dp, bottom = 10.dp)
-                        .testTag("nav_tab_${tab.name.lowercase()}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    if (!selected) {
-                        Icon(
-                            imageVector = inactiveIcon,
-                            contentDescription = label,
-                            tint = inactiveTint,
-                            modifier = Modifier.size(23.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    } else {
-                        Spacer(modifier = Modifier.height(27.dp))
-                    }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            letterSpacing = 0.1.sp
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            // Scooped rounded bar background matching reference silhouette in Memento colors
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val left = 0f
+                val right = size.width
+                val top = barTopPx
+                val bottom = barTopPx + barHeightPx
+                val scoopLeft = (centerXPx - scoopHalfWidthPx).coerceAtLeast(left + cornerPx * 0.45f)
+                val scoopRight = (centerXPx + scoopHalfWidthPx).coerceAtMost(right - cornerPx * 0.45f)
+
+                val path = Path().apply {
+                    moveTo(left + cornerPx, top)
+                    lineTo(scoopLeft, top)
+                    cubicTo(
+                        scoopLeft + scoopHalfWidthPx * 0.36f, top,
+                        centerXPx - scoopHalfWidthPx * 0.58f, top + scoopDepthPx,
+                        centerXPx, top + scoopDepthPx
                     )
+                    cubicTo(
+                        centerXPx + scoopHalfWidthPx * 0.58f, top + scoopDepthPx,
+                        scoopRight - scoopHalfWidthPx * 0.36f, top,
+                        scoopRight, top
+                    )
+                    lineTo(right - cornerPx, top)
+                    quadraticTo(right, top, right, top + cornerPx)
+                    lineTo(right, bottom - cornerPx)
+                    quadraticTo(right, bottom, right - cornerPx, bottom)
+                    lineTo(left + cornerPx, bottom)
+                    quadraticTo(left, bottom, left, bottom - cornerPx)
+                    lineTo(left, top + cornerPx)
+                    quadraticTo(left, top, left + cornerPx, top)
+                    close()
+                }
+
+                // Soft elevation shadow beneath scooped bar
+                drawContext.canvas.save()
+                drawContext.canvas.translate(0f, 3.dp.toPx())
+                drawPath(
+                    path = path,
+                    color = Color.Black.copy(alpha = if (colors.isDark) 0.34f else 0.12f),
+                    style = Fill
+                )
+                drawContext.canvas.restore()
+
+                drawPath(path = path, color = barBgColor, style = Fill)
+                drawPath(path = path, color = barBorderColor, style = Stroke(width = 1.dp.toPx()))
+            }
+
+            // Elevated circular active bubble hovering inside the curved scoop
+            val bubbleSize = 54.dp
+            val bubbleSizePx = with(density) { bubbleSize.toPx() }
+            val activeIcon = when (selectedTab) {
+                MainTab.CLOCK -> Icons.Filled.Schedule
+                MainTab.CHECKLIST -> Icons.Filled.CheckBox
+                MainTab.CALENDAR -> Icons.Filled.CalendarMonth
+                MainTab.ASSISTANT -> Icons.Filled.AutoAwesome
+            }
+            val activeLabel = when (selectedTab) {
+                MainTab.CLOCK -> stringResource(R.string.nav_clock)
+                MainTab.CHECKLIST -> stringResource(R.string.nav_checklist)
+                MainTab.CALENDAR -> stringResource(R.string.nav_calendar)
+                MainTab.ASSISTANT -> stringResource(R.string.nav_assistant)
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = bubbleBgColor,
+                border = BorderStroke(3.dp, bubbleRingColor),
+                shadowElevation = if (colors.isDark) 10.dp else 7.dp,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = (centerXPx - bubbleSizePx / 2f).toInt(),
+                            y = (barTopPx - bubbleSizePx * 0.52f).toInt()
+                        )
+                    }
+                    .size(bubbleSize)
+                    .testTag("nav_floating_bubble")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(BubbleRed.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = activeIcon,
+                            contentDescription = activeLabel,
+                            tint = bubbleIconTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            // Tab touch targets & labels inside the scooped bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PRIMARY_NAV_TABS.forEach { tab ->
+                    val selected = selectedTab == tab
+                    val label = when (tab) {
+                        MainTab.CLOCK -> stringResource(R.string.nav_clock)
+                        MainTab.CHECKLIST -> stringResource(R.string.nav_checklist)
+                        MainTab.CALENDAR -> stringResource(R.string.nav_calendar)
+                        MainTab.ASSISTANT -> stringResource(R.string.nav_assistant)
+                    }
+                    val inactiveIcon = when (tab) {
+                        MainTab.CLOCK -> Icons.Outlined.Schedule
+                        MainTab.CHECKLIST -> Icons.Outlined.CheckBox
+                        MainTab.CALENDAR -> Icons.Outlined.CalendarMonth
+                        MainTab.ASSISTANT -> Icons.Outlined.AutoAwesome
+                    }
+                    val labelColor by animateColorAsState(
+                        targetValue = when {
+                            selected && colors.isDark -> BubbleRedLight
+                            selected -> colors.inkPrimary
+                            else -> colors.muted
+                        },
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        label = "scoop_label_${tab.name}"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(64.dp)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onSelectTab(tab) }
+                            .testTag("nav_tab_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (!selected) {
+                                Icon(
+                                    imageVector = inactiveIcon,
+                                    contentDescription = label,
+                                    tint = colors.muted,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.height(21.dp))
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    letterSpacing = 0.1.sp
+                                ),
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

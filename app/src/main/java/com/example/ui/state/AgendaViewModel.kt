@@ -2,9 +2,10 @@ package com.example.ui.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.OrganizedTask
-import com.example.ai.TaskOrganizer
 import com.example.alarm.AlarmScheduler
+import com.example.assistant.AssistantPlan
+import com.example.assistant.MementoAssistant
+import com.example.assistant.RescheduleResult
 import com.example.data.model.AgendaCategory
 import com.example.data.model.AgendaItemEntity
 import com.example.data.model.AlertMode
@@ -12,7 +13,6 @@ import com.example.data.model.ChecklistMode
 import com.example.data.model.ChecklistTaskEntity
 import com.example.data.model.RepeatRule
 import com.example.data.repository.AgendaRepository
-import com.example.ui.components.GuidedTaskDraft
 import com.example.ui.theme.ThemeMode
 import com.example.util.AgendaDate
 import com.example.util.AgendaTime
@@ -32,13 +32,6 @@ enum class MainTab {
     CALENDAR,
     ASSISTANT
 }
-
-data class AssistantUiState(
-    val summary: String = "",
-    val firstReason: String = "",
-    val lostHardcoreTasks: List<OrganizedTask> = emptyList(),
-    val highlightFirstTrigger: Int = 0
-)
 
 enum class ChecklistSection(val label: String, val mode: ChecklistMode?) {
     ALL("Todas", null),
@@ -106,8 +99,7 @@ data class AgendaUiState(
     val isFirstAlarmSoundPickerOpen: Boolean = false,
     val isSettingsOpen: Boolean = false,
     val previewFeedbackMessage: String? = null,
-    val organizedTasks: List<OrganizedTask> = emptyList(),
-    val assistantState: AssistantUiState = AssistantUiState(),
+    val assistantPlan: AssistantPlan = MementoAssistant.planear(emptyList()),
     val themeMode: ThemeMode = ThemeMode.SYSTEM
 )
 
@@ -127,7 +119,8 @@ class AgendaViewModel(
     private val onPersistTutorialSeen: () -> Unit = {},
     private val onPersistTutorialReset: () -> Unit = {},
     private val onPersistAlarmSound: (String, String) -> Unit = { _, _ -> },
-    private val onPersistThemeMode: (ThemeMode) -> Unit = {}
+    private val onPersistThemeMode: (ThemeMode) -> Unit = {},
+    private val onWidgetDataChanged: () -> Unit = {}
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(MainTab.CHECKLIST)
@@ -143,7 +136,6 @@ class AgendaViewModel(
     private val _taskEditorState = MutableStateFlow(TaskEditorState())
     private val _focusedAlertItemId = MutableStateFlow<Long?>(null)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
-    private val _highlightFirstTrigger = MutableStateFlow(0)
     private val _prefsState = MutableStateFlow(
         UserPrefsState(
             userName = initialUserName,
@@ -160,7 +152,7 @@ class AgendaViewModel(
     )
 
     init {
-        // Recalculate assistant priorities automatically every time a minute rolls over.
+        // Refresh due status badges automatically every time a minute rolls over.
         viewModelScope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
@@ -201,10 +193,9 @@ class AgendaViewModel(
 
     private val auxFlow = combine(
         _focusedAlertItemId,
-        _snackbarMessage,
-        _highlightFirstTrigger
-    ) { focusedId, snackbar, highlightTrigger ->
-        Triple(focusedId, snackbar, highlightTrigger)
+        _snackbarMessage
+    ) { focusedId, snackbar ->
+        focusedId to snackbar
     }
 
     val uiState: StateFlow<AgendaUiState> = combine(
@@ -213,15 +204,9 @@ class AgendaViewModel(
         metaFlow,
         auxFlow
     ) { core, checklist, meta, aux ->
-        val (focusedId, snackbar, highlightTrigger) = aux
+        val (focusedId, snackbar) = aux
         val focusedItem = focusedId?.let { id -> core.items.firstOrNull { it.id == id } }
-        val plan = TaskOrganizer.buildPlan(checklist.tasks, checklist.nowMillis)
-        val resolvedAssistant = AssistantUiState(
-            summary = plan.summary,
-            firstReason = plan.firstReason,
-            lostHardcoreTasks = plan.lostHardcoreTasks,
-            highlightFirstTrigger = highlightTrigger
-        )
+        val assistantPlan = MementoAssistant.planear(checklist.tasks, checklist.nowMillis)
         AgendaUiState(
             selectedTab = core.tab,
             selectedDate = core.date,
@@ -248,8 +233,7 @@ class AgendaViewModel(
             isFirstAlarmSoundPickerOpen = meta.prefs.isFirstAlarmSoundPickerOpen,
             isSettingsOpen = meta.prefs.isSettingsOpen,
             previewFeedbackMessage = meta.prefs.previewFeedbackMessage,
-            organizedTasks = plan.suggestedTasks,
-            assistantState = resolvedAssistant,
+            assistantPlan = assistantPlan,
             themeMode = meta.prefs.themeMode
         )
     }.stateIn(
@@ -282,54 +266,30 @@ class AgendaViewModel(
         _selectedTab.value = tab
     }
 
-    fun reorganizeAssistant() {
+    fun refreshAssistantNow() {
         _nowMillis.value = System.currentTimeMillis()
-        _snackbarMessage.value = "Lista reorganizada"
     }
 
-    fun highlightFirstAssistantTask() {
-        _nowMillis.value = System.currentTimeMillis()
-        if (uiState.value.organizedTasks.isEmpty()) {
-            _snackbarMessage.value = "Todo al día. No tienes tareas pendientes."
-            return
-        }
-        _highlightFirstTrigger.value = _highlightFirstTrigger.value + 1
-    }
-
+    /**
+     * Reprograma usando las reglas exactas de MementoAssistant.reprogramar().
+     * Devuelve null si tuvo éxito, o el mensaje de error exacto para mostrarlo en el diálogo.
+     */
     fun rescheduleTaskFromAssistant(
         task: ChecklistTaskEntity,
-        newDate: AgendaDate,
-        newTime: AgendaTime
-    ) {
-        if (task.mode == ChecklistMode.HARDCORE) {
-            _snackbarMessage.value = "Hardcore: 0 cambios permitidos. No puedes cambiar día ni hora."
-            return
-        }
-        if (task.mode == ChecklistMode.SURVIVAL && task.rescheduleCount >= 1) {
-            _snackbarMessage.value = "Supervivencia: ya usaste tu único cambio permitido (0 de 1 restantes)."
-            return
-        }
-        val newDueMillis = newDate.toMillis(newTime.hour, newTime.minute)
-        if (task.dueAtMillis != null && task.dueAtMillis == newDueMillis) {
-            _snackbarMessage.value = "Elige una fecha u hora distinta."
-            return
-        }
-        val nextRescheduleCount = if (task.mode == ChecklistMode.SURVIVAL) {
-            task.rescheduleCount + 1
-        } else {
-            task.rescheduleCount
-        }
-        val updated = task.copy(
-            dueAtMillis = newDueMillis,
-            rescheduleCount = nextRescheduleCount
-        )
-        viewModelScope.launch {
-            repository.saveChecklistTask(updated)
-            _nowMillis.value = System.currentTimeMillis()
-            _snackbarMessage.value = if (task.mode == ChecklistMode.SURVIVAL) {
-                "Supervivencia: reprogramada (te quedan 0 cambios)."
-            } else {
-                "Reprogramada: ${DateTimeUtils.formatTaskDueLima(newDueMillis)}"
+        newDueMillis: Long
+    ): String? {
+        val now = System.currentTimeMillis()
+        return when (val result = MementoAssistant.reprogramar(task, newDueMillis, now)) {
+            is RescheduleResult.Error -> result.mensaje
+            is RescheduleResult.Ok -> {
+                viewModelScope.launch {
+                    repository.saveChecklistTask(result.tarea)
+                    _nowMillis.value = System.currentTimeMillis()
+                    onWidgetDataChanged()
+                    _snackbarMessage.value =
+                        "Reprogramada: ${MementoAssistant.formatoLima(newDueMillis)}"
+                }
+                null
             }
         }
     }
@@ -485,6 +445,7 @@ class AgendaViewModel(
             repository.saveChecklistTask(entity)
             _nowMillis.value = System.currentTimeMillis()
             _taskEditorState.value = TaskEditorState(isOpen = false)
+            onWidgetDataChanged()
             _snackbarMessage.value = when {
                 isEditing && effectiveMode == ChecklistMode.SURVIVAL && changedExistingSurvival ->
                     "Supervivencia: cambio guardado (te quedan 0 cambios)."
@@ -506,6 +467,7 @@ class AgendaViewModel(
         viewModelScope.launch {
             repository.toggleChecklistTask(task)
             _nowMillis.value = System.currentTimeMillis()
+            onWidgetDataChanged()
         }
     }
 
@@ -521,6 +483,7 @@ class AgendaViewModel(
         viewModelScope.launch {
             repository.deleteChecklistTask(task.id)
             _nowMillis.value = System.currentTimeMillis()
+            onWidgetDataChanged()
             _snackbarMessage.value = "Tarea eliminada"
         }
     }
@@ -539,6 +502,7 @@ class AgendaViewModel(
         viewModelScope.launch {
             repository.clearCompletedChecklistTasks(section.mode)
             _nowMillis.value = System.currentTimeMillis()
+            onWidgetDataChanged()
             _snackbarMessage.value = if (section.mode == null) {
                 "Check list vaciado"
             } else {
@@ -595,42 +559,6 @@ class AgendaViewModel(
     fun toggleThemeMode(currentlyDark: Boolean) {
         val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
         setThemeMode(next)
-    }
-
-    fun createGuidedTask(draft: GuidedTaskDraft) {
-        viewModelScope.launch {
-            val combinedNote = listOf(draft.description, draft.scheduleSummary)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            repository.addChecklistTask(
-                title = draft.title,
-                note = combinedNote,
-                isHighPriority = draft.disciplineMode == ChecklistMode.HARDCORE,
-                mode = draft.disciplineMode,
-                dueAtMillis = draft.dueAtMillis
-            )
-            if (draft.createReminderAlarm && draft.dueAtMillis != null) {
-                val prefs = _prefsState.value
-                val item = AgendaItemEntity(
-                    title = draft.title,
-                    notes = combinedNote,
-                    triggerAtMillis = draft.dueAtMillis,
-                    alertMode = AlertMode.ALARM,
-                    repeatRule = draft.scheduleMode.repeatRule,
-                    category = AgendaCategory.PERSONAL,
-                    isAlarmActive = true,
-                    soundUri = prefs.defaultAlarmSoundUri,
-                    soundTitle = prefs.defaultAlarmSoundTitle
-                )
-                repository.saveItem(item)
-            }
-            _nowMillis.value = System.currentTimeMillis()
-            _snackbarMessage.value = if (draft.createReminderAlarm && draft.dueAtMillis != null) {
-                "Tarea «${draft.title}» creada con aviso programado."
-            } else {
-                "Tarea «${draft.title}» añadida a tu Check list."
-            }
-        }
     }
 
     fun sendPreviewTaskNotification() {
@@ -853,6 +781,7 @@ class AgendaViewModel(
             _selectedDate.value = state.date
             _displayedMonthYear.value = state.date.year to state.date.month
             _editorState.value = EventEditorState(isOpen = false)
+            onWidgetDataChanged()
             _snackbarMessage.value = if (item.alertMode == AlertMode.ALARM) {
                 "Alarma guardada y programada"
             } else {
@@ -864,18 +793,21 @@ class AgendaViewModel(
     fun toggleComplete(item: AgendaItemEntity) {
         viewModelScope.launch {
             repository.toggleComplete(item)
+            onWidgetDataChanged()
         }
     }
 
     fun toggleAlarmActive(item: AgendaItemEntity) {
         viewModelScope.launch {
             repository.toggleAlarmActive(item)
+            onWidgetDataChanged()
         }
     }
 
     fun deleteItem(itemId: Long) {
         viewModelScope.launch {
             repository.deleteItem(itemId)
+            onWidgetDataChanged()
             if (_editorState.value.editingItemId == itemId) {
                 _editorState.value = EventEditorState(isOpen = false)
             }

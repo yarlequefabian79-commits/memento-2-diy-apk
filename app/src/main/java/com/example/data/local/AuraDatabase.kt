@@ -63,6 +63,9 @@ interface AgendaDao {
     @Query("SELECT * FROM agenda_items WHERE isCompleted = 0 AND isAlarmActive = 1")
     suspend fun getActiveScheduledItems(): List<AgendaItemEntity>
 
+    @Query("SELECT * FROM agenda_items ORDER BY triggerAtMillis ASC")
+    suspend fun getAllItemsOnce(): List<AgendaItemEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItem(item: AgendaItemEntity): Long
 
@@ -83,8 +86,19 @@ interface ChecklistDao {
     )
     fun observeAllTasks(): Flow<List<ChecklistTaskEntity>>
 
+    @Query("SELECT * FROM checklist_tasks WHERE id = :id LIMIT 1")
+    suspend fun getTaskById(id: Long): ChecklistTaskEntity?
+
     @Query("SELECT * FROM checklist_tasks WHERE isCompleted = 0 AND dueAtMillis IS NOT NULL")
     suspend fun getPendingTasksWithDue(): List<ChecklistTaskEntity>
+
+    @Query(
+        "SELECT * FROM checklist_tasks " +
+            "ORDER BY isCompleted ASC, " +
+            "CASE WHEN dueAtMillis IS NULL THEN 1 ELSE 0 END ASC, " +
+            "dueAtMillis ASC, isHighPriority DESC, createdAtMillis DESC"
+    )
+    suspend fun getAllTasksOnce(): List<ChecklistTaskEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTask(task: ChecklistTaskEntity): Long

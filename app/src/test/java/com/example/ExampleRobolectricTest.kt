@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,14 +17,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.ai.TaskChangePermission
-import com.example.ai.TaskNameChangeParser
-import com.example.ai.TaskOrganizer
 import com.example.alarm.AlarmScheduler
+import com.example.assistant.MementoAssistant
+import com.example.assistant.RescheduleResult
 import com.example.data.local.AuraDatabase
+import com.example.data.model.AgendaItemEntity
 import com.example.data.model.ChecklistMode
 import com.example.data.model.ChecklistTaskEntity
 import com.example.data.repository.AgendaRepository
+import com.example.widget.MementoCalendarWidgetProvider
 import com.example.ui.state.AgendaViewModel
 import com.example.ui.state.ChecklistSection
 import com.example.util.AgendaDate
@@ -98,7 +100,8 @@ class ExampleRobolectricTest {
                 .getBoolean("tutorial_seen_v2", false)
         )
 
-        // Default tab is Check list; scooped bottom bar has all 4 tabs (Reloj, Check list, Calendario, Asistente)
+        // Default tab is Check list; scooped bottom bar has floating bubble and 3 tabs (Reloj, Check list, Calendario)
+        composeTestRule.onNodeWithTag("film_grain_overlay").assertIsDisplayed()
         composeTestRule.onNodeWithTag("memento_top_bar").assertIsDisplayed()
         composeTestRule.onNodeWithTag("top_bar_settings_btn").assertIsDisplayed()
         composeTestRule.onNodeWithText("M E M E N T O").assertIsDisplayed()
@@ -126,9 +129,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("alarm_sound_confirm_btn").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("event_title_input").assertIsDisplayed()
-        composeTestRule.activityRule.scenario.onActivity { activity ->
-            activity.onBackPressedDispatcher.onBackPressed()
-        }
+        composeTestRule.onNodeWithTag("event_editor_cancel_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("nav_tab_checklist").performClick()
         composeTestRule.waitForIdle()
@@ -182,43 +183,32 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Revisar cuaderno", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("checklist_status_badge_1", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Por realizar", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("checklist_delete_task_1", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(composeTestRule.onAllNodesWithTag("checklist_edit_in_assistant_hint").fetchSemanticsNodes().isEmpty())
+        // Direct task editing works again inside Check list
+        composeTestRule.onNodeWithTag("checklist_row_task_1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("task_editor_title_input").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cancelar").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            composeTestRule.onAllNodesWithTag("task_editor_title_input").fetchSemanticsNodes().isEmpty()
+        }
 
-        // Navigate to Asistente: shows ordered pending task under "HAZ ESTO PRIMERO" with local quick-action buttons (no chat input/AI refresh)
+        // Navigate to Asistente (local planner, no AI, no robot mascot): shows #1 task & "¿Qué hago ahora?"
         composeTestRule.onNodeWithTag("nav_tab_assistant").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("assistant_header_title").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_header_subtitle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_list").performScrollToKey("assistant_first_1")
+        composeTestRule.onNodeWithTag("assistant_what_now_btn").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400L)
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("assistant_what_now_answer").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("assistant_list").performScrollToKey("assistant_first_1")
         composeTestRule.onNodeWithTag("assistant_first_card").assertIsDisplayed()
-        composeTestRule.onNodeWithText("HAZ ESTO PRIMERO", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_first_title", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("assistant_reschedule_1", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("assistant_delete_1", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_quick_focus_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_quick_reorganize_btn").assertIsDisplayed()
-        assertTrue(composeTestRule.onAllNodesWithTag("assistant_question_input").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeTestRule.onAllNodesWithTag("assistant_send_btn").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeTestRule.onAllNodesWithTag("assistant_refresh_btn").fetchSemanticsNodes().isEmpty())
-        composeTestRule.onNodeWithTag("assistant_quick_focus_btn").performClick()
-        composeTestRule.onNodeWithTag("assistant_quick_reorganize_btn").performClick()
-        composeTestRule.waitForIdle()
 
-        // Test 2-step change-by-name command card checks mode, asks day/hour, and previews new date/time in Lima
-        composeTestRule.onNodeWithTag("assistant_list").performScrollToKey("assistant_change_by_name")
-        composeTestRule.onNodeWithText("Paso 1 · Dime el nombre de la tarea", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_input").performTextInput("cuaderno mañana 5 pm")
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("assistant_change_step2_label", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_match_1", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_mode_msg_1", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("¿El día o la hora?", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_preview_1", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_apply_1", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("assistant_change_clear_btn").performClick()
-        composeTestRule.waitForIdle()
-
-        // Navigate to Calendario: shows Checklist task
+        // Navigate to Calendario: shows Checklist task cleanly
         composeTestRule.onNodeWithTag("nav_tab_calendar").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("jump_today_button").assertIsDisplayed()
@@ -621,226 +611,284 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `task organizer applies mode weights separates lost hardcore and builds exact Spanish templates`() {
-        val now = 1_750_000_000_000L
+    fun `calendar widget builds full grid groups tasks by mode and shifts months`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val widgetId = 77
+
+        // Month persistence and navigation across year boundary
+        MementoCalendarWidgetProvider.setStoredMonthYear(context, widgetId, 2026, 12)
+        assertEquals(2026 to 12, MementoCalendarWidgetProvider.getStoredMonthYear(context, widgetId))
+        val next = MementoCalendarWidgetProvider.shiftStoredMonth(context, widgetId, 1)
+        assertEquals(2027 to 1, next)
+        val prev = MementoCalendarWidgetProvider.shiftStoredMonth(context, widgetId, -1)
+        assertEquals(2026 to 12, prev)
+
+        // December 2026 starts Tuesday -> 5 rows (35 cells): Nov 30 .. Jan 3
+        val decCells = MementoCalendarWidgetProvider.buildFullMonthCells(2026, 12)
+        assertEquals(35, decCells.size)
+        assertEquals(AgendaDate(2026, 11, 30), decCells.first())
+        assertEquals(AgendaDate(2027, 1, 3), decCells.last())
+
+        val christmas = AgendaDate(2026, 12, 25)
         val tasks = listOf(
             ChecklistTaskEntity(
                 id = 1,
-                title = "Completada",
-                isCompleted = true,
-                mode = ChecklistMode.HARDCORE,
-                dueAtMillis = now - 5 * 60_000L
+                title = "Navidad",
+                note = "Llevar el postre a casa de la abuela",
+                isCompleted = false,
+                mode = ChecklistMode.SURVIVAL,
+                dueAtMillis = christmas.toMillis(9, 0)
             ),
             ChecklistTaskEntity(
                 id = 2,
-                title = "Hardcore vencida",
+                title = "Proyecto",
+                note = "Enviar avances al equipo",
                 isCompleted = false,
-                mode = ChecklistMode.HARDCORE,
-                dueAtMillis = now - 15 * 60_000L
+                mode = ChecklistMode.CREATIVE,
+                dueAtMillis = christmas.toMillis(14, 0)
             ),
             ChecklistTaskEntity(
                 id = 3,
-                title = "Creativo vencida",
-                isCompleted = false,
-                mode = ChecklistMode.CREATIVE,
-                dueAtMillis = now - 45 * 60_000L
-            ),
-            ChecklistTaskEntity(
-                id = 4,
-                title = "Supervivencia vencida",
-                isCompleted = false,
-                mode = ChecklistMode.SURVIVAL,
-                dueAtMillis = now - 10 * 60_000L,
-                rescheduleCount = 1
-            ),
-            // Weighted tie at 60.0: Hardcore (120/2.0), Supervivencia (90/1.5), Creativo (60/1.0)
-            ChecklistTaskEntity(
-                id = 5,
-                title = "Empate Creativo",
-                isCompleted = false,
-                mode = ChecklistMode.CREATIVE,
-                dueAtMillis = now + 60 * 60_000L
-            ),
-            ChecklistTaskEntity(
-                id = 6,
-                title = "Empate Supervivencia",
-                isCompleted = false,
-                mode = ChecklistMode.SURVIVAL,
-                dueAtMillis = now + 90 * 60_000L
-            ),
-            ChecklistTaskEntity(
-                id = 7,
-                title = "Empate Hardcore",
-                isCompleted = false,
+                title = "Hecha",
+                note = "Completado ayer",
+                isCompleted = true,
                 mode = ChecklistMode.HARDCORE,
-                dueAtMillis = now + 120 * 60_000L
-            ),
-            // Hardcore 100 min / 2.0 = 50.0 beats all 60.0 ties
-            ChecklistTaskEntity(
-                id = 8,
-                title = "Hardcore prioritaria",
-                isCompleted = false,
-                mode = ChecklistMode.HARDCORE,
-                dueAtMillis = now + 100 * 60_000L
+                dueAtMillis = christmas.toMillis(18, 0)
+            )
+        )
+        val items = listOf(
+            AgendaItemEntity(
+                id = 10,
+                title = "Despertar",
+                notes = "Preparar café temprano",
+                triggerAtMillis = AgendaDate(2026, 12, 24).toMillis(7, 0)
             )
         )
 
-        val plan = TaskOrganizer.buildPlan(tasks, now)
+        // Selected date persistence
+        MementoCalendarWidgetProvider.setSelectedDate(context, widgetId, AgendaDate(2026, 12, 24))
+        assertEquals(AgendaDate(2026, 12, 24), MementoCalendarWidgetProvider.getSelectedDate(context, widgetId))
 
-        // Overdue Hardcore excluded from suggestions and placed in lostHardcoreTasks
-        assertEquals(listOf("Hardcore vencida"), plan.lostHardcoreTasks.map { it.task.title })
-        assertTrue(plan.lostHardcoreTasks.first().isLostHardcore)
-        assertFalse(plan.lostHardcoreTasks.first().canReschedule)
-        assertFalse(plan.lostHardcoreTasks.first().canDelete)
+        val grouped = MementoCalendarWidgetProvider.groupEventsByDate(tasks, items)
+        assertEquals(3, grouped[christmas]?.size)
+        // Pending events come before completed events
+        assertEquals(R.drawable.widget_event_pill_survival, grouped[christmas]?.get(0)?.pillBackgroundRes)
+        assertEquals(R.drawable.widget_task_bg_survival, grouped[christmas]?.get(0)?.cardBackgroundRes)
+        assertEquals("Llevar el postre a casa de la abuela", grouped[christmas]?.get(0)?.note)
+        assertEquals(R.drawable.widget_event_pill_creative, grouped[christmas]?.get(1)?.pillBackgroundRes)
+        assertEquals(R.drawable.widget_task_bg_creative, grouped[christmas]?.get(1)?.cardBackgroundRes)
+        assertEquals(R.drawable.widget_event_pill_done, grouped[christmas]?.get(2)?.pillBackgroundRes)
+        assertEquals(R.drawable.widget_task_bg_done, grouped[christmas]?.get(2)?.cardBackgroundRes)
+        assertEquals(R.drawable.widget_event_pill_agenda, grouped[AgendaDate(2026, 12, 24)]?.get(0)?.pillBackgroundRes)
+        assertEquals(R.drawable.widget_task_bg_agenda, grouped[AgendaDate(2026, 12, 24)]?.get(0)?.cardBackgroundRes)
+        assertEquals("Preparar café temprano", grouped[AgendaDate(2026, 12, 24)]?.get(0)?.note)
 
-        // Order: overdue recoverable first (lowest negative weighted score), then upcoming weighted ascending with mode tie-break
+        // Build and inflate RemoteViews for selected day with activities & notes
+        val remoteViews = MementoCalendarWidgetProvider.buildCalendarRemoteViews(
+            context = context,
+            appWidgetId = widgetId,
+            year = 2026,
+            month = 12,
+            tasks = tasks,
+            items = items,
+            today = christmas,
+            selectedDate = christmas,
+            selectedTaskIndex = 0
+        )
+        val parent = android.widget.FrameLayout(context)
+        val inflated = remoteViews.apply(context, parent)
+        val titleView = inflated.findViewById<android.widget.TextView>(R.id.widget_month_title)
+        assertEquals("Diciembre", titleView.text.toString())
+        val row0 = inflated.findViewById<android.widget.LinearLayout>(R.id.widget_week_row_0)
+        assertEquals(7, row0.childCount)
+        val row5 = inflated.findViewById<android.widget.LinearLayout>(R.id.widget_week_row_5)
+        assertEquals(android.view.View.GONE, row5.visibility)
+
+        // Memento logo & live ticking AnalogClock are present
+        val logoView = inflated.findViewById<android.widget.ImageView>(R.id.widget_memento_logo)
+        assertNotNull(logoView.drawable)
+        val clockView = inflated.findViewById<android.view.View>(R.id.widget_analog_clock)
+        assertTrue(clockView is android.widget.AnalogClock)
+        assertEquals("America/Lima", (clockView as android.widget.AnalogClock).timeZone)
+
+        // White card displays task title & mode, warm brown card displays task note
+        assertEquals("SUPERVIVENCIA", inflated.findViewById<android.widget.TextView>(R.id.widget_task_mode_label).text.toString())
+        assertEquals("Navidad", inflated.findViewById<android.widget.TextView>(R.id.widget_task_title_text).text.toString())
+        assertEquals("Llevar el postre a casa de la abuela", inflated.findViewById<android.widget.TextView>(R.id.widget_task_note_text).text.toString())
+        val pager = inflated.findViewById<android.widget.TextView>(R.id.widget_task_pager_text)
+        assertEquals(android.view.View.VISIBLE, pager.visibility)
+        assertEquals("1 de 3 · Siguiente ›", pager.text.toString())
+
+        // Digital time and date beside analog clock reflect the active task
+        assertEquals("9:00", inflated.findViewById<android.widget.TextView>(R.id.widget_task_time_text).text.toString())
+        assertEquals("a. m.", inflated.findViewById<android.widget.TextView>(R.id.widget_task_period_text).text.toString())
+        assertEquals("VIE, 25 dic", inflated.findViewById<android.widget.TextView>(R.id.widget_task_date_text).text.toString())
+        assertEquals("Hora de la tarea", inflated.findViewById<android.widget.TextView>(R.id.widget_task_status_hint).text.toString())
+
+        // Cycling to task index 1 updates white card, brown card, and time/date readout
+        val secondTaskViews = MementoCalendarWidgetProvider.buildCalendarRemoteViews(
+            context = context,
+            appWidgetId = widgetId,
+            year = 2026,
+            month = 12,
+            tasks = tasks,
+            items = items,
+            today = christmas,
+            selectedDate = christmas,
+            selectedTaskIndex = 1
+        ).apply(context, android.widget.FrameLayout(context))
+        assertEquals("Proyecto", secondTaskViews.findViewById<android.widget.TextView>(R.id.widget_task_title_text).text.toString())
+        assertEquals("Enviar avances al equipo", secondTaskViews.findViewById<android.widget.TextView>(R.id.widget_task_note_text).text.toString())
+        assertEquals("2:00", secondTaskViews.findViewById<android.widget.TextView>(R.id.widget_task_time_text).text.toString())
+        assertEquals("p. m.", secondTaskViews.findViewById<android.widget.TextView>(R.id.widget_task_period_text).text.toString())
+        assertEquals("2 de 3 · Siguiente ›", secondTaskViews.findViewById<android.widget.TextView>(R.id.widget_task_pager_text).text.toString())
+
+        // Empty selected day resets cards cleanly
+        val emptyDayViews = MementoCalendarWidgetProvider.buildCalendarRemoteViews(
+            context = context,
+            appWidgetId = widgetId,
+            year = 2026,
+            month = 12,
+            tasks = tasks,
+            items = items,
+            today = christmas,
+            selectedDate = AgendaDate(2026, 12, 26)
+        ).apply(context, android.widget.FrameLayout(context))
+        assertEquals("Sin tarea", emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_task_title_text).text.toString())
+        assertEquals("Sin notas", emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_task_note_text).text.toString())
+        assertEquals(android.view.View.GONE, emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_task_pager_text).visibility)
+        assertEquals("+ Nueva tarea", emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_notes_hint_text).text.toString())
+        assertEquals("SÁB, 26 dic", emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_task_date_text).text.toString())
+        assertEquals("Sin tarea este día", emptyDayViews.findViewById<android.widget.TextView>(R.id.widget_task_status_hint).text.toString())
+
+        // Multiple notes are formatted as clean bullet lines inside the widget notes card
+        val multiNoteTask = ChecklistTaskEntity(
+            id = 9,
+            title = "Viaje",
+            note = "Llevar cargador\nConfirmar reserva\nComprar agua",
+            isCompleted = false,
+            mode = ChecklistMode.CREATIVE,
+            dueAtMillis = AgendaDate(2026, 12, 27).toMillis(8, 30)
+        )
+        val multiNoteViews = MementoCalendarWidgetProvider.buildCalendarRemoteViews(
+            context = context,
+            appWidgetId = widgetId,
+            year = 2026,
+            month = 12,
+            tasks = listOf(multiNoteTask),
+            items = emptyList(),
+            today = christmas,
+            selectedDate = AgendaDate(2026, 12, 27)
+        ).apply(context, android.widget.FrameLayout(context))
         assertEquals(
-            listOf(
-                "Creativo vencida",
-                "Supervivencia vencida",
-                "Hardcore prioritaria",
-                "Empate Hardcore",
-                "Empate Supervivencia",
-                "Empate Creativo"
+            "• Llevar cargador\n• Confirmar reserva\n• Comprar agua",
+            multiNoteViews.findViewById<android.widget.TextView>(R.id.widget_task_note_text).text.toString()
+        )
+        assertEquals("Toca para añadir más", multiNoteViews.findViewById<android.widget.TextView>(R.id.widget_notes_hint_text).text.toString())
+        assertFalse(multiNoteViews.findViewById<android.view.View>(R.id.widget_clock_hero_row).hasOnClickListeners())
+        assertFalse(multiNoteViews.findViewById<android.view.View>(R.id.widget_task_white_card).hasOnClickListeners())
+
+        // Queue banner is visible when 2+ pending tasks exist on the selected day (christmas has 2 pending: Navidad + Proyecto)
+        val queueBanner = inflated.findViewById<android.widget.TextView>(R.id.widget_notes_queue_banner)
+        assertEquals(android.view.View.VISIBLE, queueBanner.visibility)
+        assertEquals("Al terminar saldrá la siguiente tarea", queueBanner.text.toString())
+
+        // Past day cell (Nov 30 in row 0, col 0 before Dec 25) is gray and non-interactive
+        val pastCell = row0.getChildAt(0)
+        assertFalse(pastCell.hasOnClickListeners())
+        assertEquals(
+            android.graphics.Color.parseColor("#FF7A7377"),
+            pastCell.findViewById<android.widget.TextView>(R.id.widget_day_number).currentTextColor
+        )
+
+        // Single pending task hides queue banner
+        assertEquals(
+            android.view.View.GONE,
+            multiNoteViews.findViewById<android.view.View>(R.id.widget_notes_queue_banner).visibility
+        )
+
+        // Empty day hides queue banner
+        assertEquals(
+            android.view.View.GONE,
+            emptyDayViews.findViewById<android.view.View>(R.id.widget_notes_queue_banner).visibility
+        )
+
+        // Importance sorting: later Hardcore task outranks earlier Creative and Survival tasks
+        val dayWithModes = AgendaDate(2026, 12, 28)
+        val sortedByImportance = MementoCalendarWidgetProvider.groupEventsByDate(
+            tasks = listOf(
+                ChecklistTaskEntity(id = 21, title = "Idea", mode = ChecklistMode.CREATIVE, dueAtMillis = dayWithModes.toMillis(8, 0)),
+                ChecklistTaskEntity(id = 22, title = "Entrega", mode = ChecklistMode.SURVIVAL, dueAtMillis = dayWithModes.toMillis(9, 0)),
+                ChecklistTaskEntity(id = 23, title = "Examen", mode = ChecklistMode.HARDCORE, dueAtMillis = dayWithModes.toMillis(23, 0))
             ),
-            plan.suggestedTasks.map { it.task.title }
-        )
-        assertEquals(listOf(1, 2, 3, 4, 5, 6), plan.suggestedTasks.map { it.rank })
-        assertTrue(plan.suggestedTasks.none { it.task.title == "Completada" })
-        assertTrue(plan.suggestedTasks.none { it.task.title == "Hardcore vencida" })
+            items = emptyList()
+        )[dayWithModes].orEmpty()
+        assertEquals(listOf("Examen", "Entrega", "Idea"), sortedByImportance.map { it.title })
 
-        // Verify mode modification permissions
-        val creative = plan.suggestedTasks.first { it.task.title == "Creativo vencida" }
-        assertTrue(creative.canReschedule)
-        assertTrue(creative.canDelete)
+        // WidgetQuickNoteActivity splits & joins multiple notes cleanly
+        val parsed = com.example.widget.WidgetQuickNoteActivity.splitNotes("• Uno\n  Dos \n\nTres")
+        assertEquals(listOf("Uno", "Dos", "Tres"), parsed)
+        assertEquals("Uno\nDos\nTres", com.example.widget.WidgetQuickNoteActivity.joinNotes(parsed))
 
-        val usedSurvival = plan.suggestedTasks.first { it.task.title == "Supervivencia vencida" }
-        assertFalse(usedSurvival.canReschedule)
-        assertFalse(usedSurvival.canDelete)
-
-        val freshSurvival = plan.suggestedTasks.first { it.task.title == "Empate Supervivencia" }
-        assertTrue(freshSurvival.canReschedule)
-        assertFalse(freshSurvival.canDelete)
-
-        val hardcore = plan.suggestedTasks.first { it.task.title == "Hardcore prioritaria" }
-        assertFalse(hardcore.canReschedule)
-        assertFalse(hardcore.canDelete)
-
-        // Verify exact time formatting and template messages
-        assertEquals("23 h y 38 min", TaskOrganizer.formatTimeSpan(23L * 60L + 38L))
-        assertEquals("7 días", TaskOrganizer.formatTimeSpan(7L * 24L * 60L))
-        assertEquals("45 min", TaskOrganizer.formatTimeSpan(45L))
-        assertTrue(plan.summary.contains("2 están vencidas: reprográmalas."))
-
-        val emptyPlan = TaskOrganizer.buildPlan(emptyList(), now)
-        assertEquals("Todo al día. No tienes tareas pendientes.", emptyPlan.summary)
-
-        val hcOnlyPlan = TaskOrganizer.buildPlan(
-            listOf(
-                ChecklistTaskEntity(
-                    id = 10,
-                    title = "Parcial",
-                    isCompleted = false,
-                    mode = ChecklistMode.HARDCORE,
-                    dueAtMillis = now + 45 * 60_000L
-                )
-            ),
-            now
-        )
-        assertEquals(
-            "Tienes 1 tarea pendiente. La más urgente es 'Parcial', vence en 45 min.",
-            hcOnlyPlan.summary
-        )
-        assertEquals(
-            "Es Hardcore y vence en 45 min. Si vence, se bloquea.",
-            hcOnlyPlan.firstReason
-        )
+        // Task index persistence works cleanly
+        MementoCalendarWidgetProvider.setSelectedTaskIndex(context, widgetId, 2)
+        assertEquals(2, MementoCalendarWidgetProvider.getSelectedTaskIndex(context, widgetId))
     }
 
     @Test
-    fun `task name change parser parses Spanish day and hour and respects mode permissions`() {
-        val nowDate = AgendaDate(2026, 12, 18)
-        val nowMillis = nowDate.toMillis(hour = 10, minute = 0)
+    fun `memento assistant follows exact ordering Lima formatting mode rules and Spanish templates`() {
+        val tsLima = MementoAssistant.aTimestampLima("2026-12-19", "15:46")
+        assertEquals("19/12/2026, 3:46 p. m.", MementoAssistant.formatoLima(tsLima))
+
+        assertEquals("45 min", MementoAssistant.tiempoTexto(45.0))
+        assertEquals("23 h y 38 min", MementoAssistant.tiempoTexto(1418.0))
+        assertEquals("7 días", MementoAssistant.tiempoTexto(10080.0))
+
+        val now = tsLima
         val tasks = listOf(
-            ChecklistTaskEntity(
-                id = 1,
-                title = "Ensayo final",
-                isCompleted = false,
-                mode = ChecklistMode.CREATIVE,
-                dueAtMillis = nowDate.toMillis(hour = 18, minute = 0)
-            ),
-            ChecklistTaskEntity(
-                id = 2,
-                title = "Práctica de física",
-                isCompleted = false,
-                mode = ChecklistMode.SURVIVAL,
-                dueAtMillis = nowDate.toMillis(hour = 15, minute = 30),
-                rescheduleCount = 0
-            ),
-            ChecklistTaskEntity(
-                id = 3,
-                title = "Laboratorio usado",
-                isCompleted = false,
-                mode = ChecklistMode.SURVIVAL,
-                dueAtMillis = nowDate.toMillis(hour = 16, minute = 0),
-                rescheduleCount = 1
-            ),
-            ChecklistTaskEntity(
-                id = 4,
-                title = "Examen Hardcore",
-                isCompleted = false,
-                mode = ChecklistMode.HARDCORE,
-                dueAtMillis = nowDate.toMillis(hour = 20, minute = 0)
-            ),
-            ChecklistTaskEntity(
-                id = 5,
-                title = "Entrega perdida",
-                isCompleted = false,
-                mode = ChecklistMode.HARDCORE,
-                dueAtMillis = nowDate.toMillis(hour = 8, minute = 0)
-            )
+            ChecklistTaskEntity(id = 1, title = "Hecha", mode = ChecklistMode.HARDCORE, dueAtMillis = now - 5 * 60_000L, isCompleted = true),
+            ChecklistTaskEntity(id = 2, title = "HC Perdida", mode = ChecklistMode.HARDCORE, dueAtMillis = now - 10 * 60_000L),
+            ChecklistTaskEntity(id = 3, title = "Vencida vieja", mode = ChecklistMode.CREATIVE, dueAtMillis = now - 50 * 60_000L),
+            ChecklistTaskEntity(id = 4, title = "Vencida reciente", mode = ChecklistMode.SURVIVAL, dueAtMillis = now - 10 * 60_000L, rescheduleCount = 0),
+            // Tie at puntaje = 60.0 (HC: 120/2, SV: 90/1.5, CR: 60/1)
+            ChecklistTaskEntity(id = 5, title = "Empate CR", mode = ChecklistMode.CREATIVE, dueAtMillis = now + 60 * 60_000L),
+            ChecklistTaskEntity(id = 6, title = "Empate SV", mode = ChecklistMode.SURVIVAL, dueAtMillis = now + 90 * 60_000L, rescheduleCount = 1),
+            ChecklistTaskEntity(id = 7, title = "Empate HC", mode = ChecklistMode.HARDCORE, dueAtMillis = now + 120 * 60_000L)
         )
-        val plan = TaskOrganizer.buildPlan(tasks, nowMillis)
-        val allCandidates = plan.suggestedTasks + plan.lostHardcoreTasks
 
-        // Creative: relative date + AM/PM hour
-        val creativeEval = TaskNameChangeParser.evaluateCommand("cambiar ensayo mañana 5 pm", allCandidates, nowMillis)
-        val creativeMatch = creativeEval.matches.first()
-        assertEquals("Ensayo final", creativeMatch.item.task.title)
-        assertEquals(TaskChangePermission.CREATIVE_ALLOWED, creativeMatch.permission)
-        assertEquals(AgendaDate(2026, 12, 19), creativeMatch.proposedChange?.resolvedDate)
-        assertEquals(AgendaTime(17, 0), creativeMatch.proposedChange?.resolvedTime)
+        val plan = MementoAssistant.planear(tasks, now)
+        assertEquals(listOf("HC Perdida"), plan.perdidas.map { it.title })
+        assertEquals("Vencida reciente", plan.primera?.tarea?.title)
+        assertEquals(
+            listOf("Vencida vieja", "Empate HC", "Empate SV", "Empate CR"),
+            plan.despues.map { it.tarea.title }
+        )
 
-        // Survival fresh: accent-insensitive name + numeric date + 24h time
-        val survivalEval = TaskNameChangeParser.evaluateCommand("mover practica al 22/12 18:30", allCandidates, nowMillis)
-        val survivalMatch = survivalEval.matches.first()
-        assertEquals("Práctica de física", survivalMatch.item.task.title)
-        assertEquals(TaskChangePermission.SURVIVAL_ONCE_ALLOWED, survivalMatch.permission)
-        assertEquals(AgendaDate(2026, 12, 22), survivalMatch.proposedChange?.resolvedDate)
-        assertEquals(AgendaTime(18, 30), survivalMatch.proposedChange?.resolvedTime)
+        // Exact action labels and permissions per mode
+        val crAcc = MementoAssistant.accionesPermitidas(tasks[2])
+        assertTrue(crAcc.reprogramar && crAcc.quitar && crAcc.etiquetaReprogramar == "Reprogramar")
+        val svFreshAcc = MementoAssistant.accionesPermitidas(tasks[3])
+        assertTrue(svFreshAcc.reprogramar && !svFreshAcc.quitar && svFreshAcc.etiquetaReprogramar == "Reprogramar (1 vez)")
+        val svUsedAcc = MementoAssistant.accionesPermitidas(tasks[5])
+        assertTrue(!svUsedAcc.reprogramar && !svUsedAcc.quitar && svUsedAcc.etiquetaReprogramar == null)
+        val hcAcc = MementoAssistant.accionesPermitidas(tasks[6])
+        assertTrue(!hcAcc.reprogramar && !hcAcc.quitar && hcAcc.etiquetaReprogramar == null)
 
-        // Time-only change preserves original date
-        val hourOnlyEval = TaskNameChangeParser.evaluateCommand("ensayo a las 9:30 am", allCandidates, nowMillis)
-        assertEquals(AgendaDate(2026, 12, 18), hourOnlyEval.matches.first().proposedChange?.resolvedDate)
-        assertEquals(AgendaTime(9, 30), hourOnlyEval.matches.first().proposedChange?.resolvedTime)
+        // Reprogramar validation rules
+        val hcErr = MementoAssistant.reprogramar(tasks[6], now + 3_600_000L, now)
+        assertEquals(RescheduleResult.Error("Las tareas Hardcore no se pueden reprogramar."), hcErr)
+        val svErr = MementoAssistant.reprogramar(tasks[5], now + 3_600_000L, now)
+        assertEquals(RescheduleResult.Error("Esta tarea ya se reprogramó una vez."), svErr)
+        val pastErr = MementoAssistant.reprogramar(tasks[2], now - 1000L, now)
+        assertEquals(RescheduleResult.Error("La nueva fecha y hora debe ser futura."), pastErr)
+        val ok = MementoAssistant.reprogramar(tasks[3], now + 3_600_000L, now) as RescheduleResult.Ok
+        assertEquals(1, ok.tarea.rescheduleCount)
 
-        // Day-only change preserves original time
-        val dayOnlyEval = TaskNameChangeParser.evaluateCommand("ensayo pasado mañana", allCandidates, nowMillis)
-        assertEquals(AgendaDate(2026, 12, 20), dayOnlyEval.matches.first().proposedChange?.resolvedDate)
-        assertEquals(AgendaTime(18, 0), dayOnlyEval.matches.first().proposedChange?.resolvedTime)
-
-        // Exhausted Survival, upcoming Hardcore, and lost Hardcore permissions surface "Upss, estás muerto"
-        val usedMatch = TaskNameChangeParser.evaluateCommand("laboratorio", allCandidates, nowMillis).matches.first()
-        assertEquals(TaskChangePermission.SURVIVAL_EXHAUSTED, usedMatch.permission)
-        assertTrue(usedMatch.modeExplanation.contains("Upss, estás muerto"))
-
-        val hcMatch = TaskNameChangeParser.evaluateCommand("examen", allCandidates, nowMillis).matches.first()
-        assertEquals(TaskChangePermission.HARDCORE_LOCKED, hcMatch.permission)
-        assertTrue(hcMatch.modeExplanation.contains("Upss, estás muerto"))
-
-        val lostMatch = TaskNameChangeParser.evaluateCommand("entrega perdida", allCandidates, nowMillis).matches.first()
-        assertEquals(TaskChangePermission.HARDCORE_LOST, lostMatch.permission)
-        assertTrue(lostMatch.modeExplanation.contains("Upss, estás muerto"))
+        // Summary and "¿Qué hago ahora?" templates
+        assertTrue(plan.resumen.contains("2 están vencidas: reprográmalas."))
+        assertTrue(plan.resumen.contains("1 se perdió (Hardcore bloqueada)."))
+        assertEquals("No tienes tareas pendientes. ¡Buen trabajo!", MementoAssistant.queHagoAhora(emptyList(), now))
+        assertTrue(MementoAssistant.queHagoAhora(tasks, now).startsWith("Haz primero \"Vencida reciente\"."))
     }
 
     @Test

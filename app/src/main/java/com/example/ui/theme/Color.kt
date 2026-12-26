@@ -3,13 +3,13 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Obsidian Black Canvas & Translucent Dark Glass Surfaces
-val BackgroundBlack = Color(0xFF0A090E)
-val SurfaceDark = Color(0xFF141319)
-val CardGlassSurface = Color(0xD917151D)        // Semi-transparent obsidian card (~85%)
-val CardSoftTranslucent = Color(0x99121117)     // Translucent completed/muted dark card (~60%)
+val BackgroundBlack = Color(0xFF0A090B)
+val SurfaceDark = Color(0xFF131215)
+val CardGlassSurface = Color(0xE6151418)        // Crisp obsidian card (~90%)
+val CardSoftTranslucent = Color(0xB8111014)     // Soft nested dark card (~72%)
 val CardFrostOverlay = Color(0x1AFFFFFF)        // Subtle translucent highlight (~10%)
-val NavBarTranslucent = Color(0xEB0F0E14)       // Translucent navigation bar (~92%)
-val TopBarTranslucent = Color(0xEB0D0C12)       // Translucent fixed top bar (~92%)
+val NavBarTranslucent = Color(0xF0151317)       // Floating glass navigation pill (~94%)
+val TopBarTranslucent = Color(0xCC0D0A0C)       // Minimal warm obsidian header
 
 val InkWhite = Color(0xFFF4F4F6)                // Crisp off-white primary text on black
 val TopBarTitleGray = Color(0xFFC8C8D2)         // Sober futuristic metallic gray for M E M E N T O
@@ -54,14 +54,23 @@ val AmberTintTranslucent = Color(0x24F59E0B)    // ~14% translucent amber strip 
 val AmberBorderTranslucent = Color(0x52F59E0B)  // ~32% translucent amber border
 val GreenTintTranslucent = Color(0x2110B981)    // ~13% translucent done pill
 val GrayTintTranslucent = Color(0x1AFFFFFF)     // ~10% translucent neutral chip on black
-val DividerTranslucent = Color(0x24FFFFFF)      // ~14% subtle translucent divider line
+val DividerTranslucent = Color(0x33FFFFFF)      // ~20% crisp translucent divider & card border on obsidian
 val GlassScrim = Color(0x88000000)              // Translucent black scrim for dialogs
 
-// Scooped Bottom Bar & Floating Red Bubble
-val BottomBarDark = Color(0xFF1F1F1F)
-val BottomBarLight = Color(0xFFFFFFFF)
-val BubbleRed = Color(0xFFE24B4A)
-val BubbleRedLight = Color(0xFFF28B8A)
+// Velvet Crimson Wave Header Palette
+val DarkWaveStart = Color(0xFF1A070D)
+val DarkWaveMid = Color(0xFF5E0D1C)
+val DarkWaveEnd = Color(0xFF9F162C)
+
+val LightWaveStart = Color(0xFF7D0D21)
+val LightWaveMid = Color(0xFFBA162E)
+val LightWaveEnd = Color(0xFFE1233D)
+
+// Floating Bottom Bar & Coral-Crimson Bubble
+val BottomBarDark = Color(0xF2151317)
+val BottomBarLight = Color(0xFCFFFFFF)
+val BubbleRed = Color(0xFFEA4650)
+val BubbleRedLight = Color(0xFFF37A82)
 
 // Opaque High-Contrast DatePicker & Tutorial Tooltip
 val DatePickerSurfaceOpaque = Color(0xFF16151C)
@@ -70,26 +79,27 @@ val TutorialTooltipWhite = Color(0xFFFFFFFF)
 val TutorialTooltipText = Color(0xFF27272A)
 val TutorialTooltipMuted = Color(0xFF52525B)
 
-// Light Mode Palette (warm white / soft gray canvas + crimson red identity)
-val LightBackground = Color(0xFFFAF9F7)
+// Light Mode Palette (crisp cool-pearl canvas + pure white elevated cards + visible hairline borders)
+val LightBackground = Color(0xFFECE9EF)
 val LightSurface = Color(0xFFFFFFFF)
 val LightCardSurface = Color(0xFFFFFFFF)
-val LightCardSoft = Color(0xFFF3F1EF)
-val LightTopBar = Color(0xF5FFFFFF)
-val LightInkPrimary = Color(0xFF141418)
-val LightTopBarTitle = Color(0xFF18181F)
-val LightMuted = Color(0xFF52525B)
-val LightCompleted = Color(0xFF8A8A96)
-val LightRedPrimary = Color(0xFFD91E36)
+val LightCardSoft = Color(0xFFE5E0E8)
+val LightCardBorder = Color(0xFFD2CBD8)
+val LightTopBar = Color(0xFFFFFFFF)
+val LightInkPrimary = Color(0xFF17131C)
+val LightTopBarTitle = Color(0xFF17131C)
+val LightMuted = Color(0xFF564F5E)
+val LightCompleted = Color(0xFF7E7786)
+val LightRedPrimary = Color(0xFFCF1B34)
 val LightRedBright = Color(0xFFEF233C)
-val LightRedTint = Color(0x18D91E36)
-val LightRedBorder = Color(0x4DD91E36)
+val LightRedTint = Color(0x1ECF1B34)
+val LightRedBorder = Color(0x66CF1B34)
 val LightAmberText = Color(0xFFB45309)
-val LightAmberTint = Color(0x1DF59E0B)
-val LightAmberBorder = Color(0x52D97706)
-val LightGreenTint = Color(0x1C10B981)
+val LightAmberTint = Color(0x24F59E0B)
+val LightAmberBorder = Color(0x66D97706)
+val LightGreenTint = Color(0x2210B981)
 val LightDoneEmerald = Color(0xFF059669)
-val LightGrayTint = Color(0x0F141418)
-val LightDivider = Color(0x1F141418)
+val LightGrayTint = Color(0x1A17131C)
+val LightDivider = Color(0xFFD4CDDA)
 val LightGlassScrim = Color(0x66000000)
-val LightTimePickerDial = Color(0xFFECECF1)
+val LightTimePickerDial = Color(0xFFE8E4EC)
