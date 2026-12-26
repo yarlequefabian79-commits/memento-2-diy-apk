@@ -5,26 +5,24 @@
     android:layout_height="match_parent"
     android:layout_weight="1"
     android:gravity="center"
-    android:orientation="vertical"
-    android:paddingTop="1dp"
-    android:paddingBottom="1dp">
+    android:orientation="vertical">
 
     <TextView
         android:id="@+id/widget_day_number"
-        android:layout_width="21dp"
-        android:layout_height="21dp"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
         android:includeFontPadding="false"
         android:textColor="#FFF8F4F5"
-        android:textSize="10.5sp"
+        android:textSize="9.5sp"
         android:textStyle="bold" />
 
     <ImageView
         android:id="@+id/widget_day_dot"
-        android:layout_width="4dp"
-        android:layout_height="4dp"
-        android:layout_marginTop="1.5dp"
+        android:layout_width="3.5dp"
+        android:layout_height="3.5dp"
+        android:layout_marginTop="1dp"
         android:importantForAccessibility="no"
         android:visibility="gone" />
 </LinearLayout>
